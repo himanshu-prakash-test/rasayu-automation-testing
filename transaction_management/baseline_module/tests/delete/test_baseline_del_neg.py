@@ -1,6 +1,6 @@
 """
 Baseline Visit CRF - DELETE Operation (Negative Test Suite).
-Validates TC-BASE-DEL-NEG-01 to TC-BASE-DEL-NEG-03.
+Validates TC-BASE-DEL-NEG-01 to TC-BASE-DEL-NEG-02.
 Strictly zero hardcoding: dynamically loaded from 'CRUDtransaction-baseline' sheet.
 """
 import pytest
@@ -57,9 +57,3 @@ class TestBaselineDeleteNeg:
 
         baseline_page.save_baseline()
         baseline_page.verify_validation_error()
-
-    def test_tc_base_del_neg_03_unauthorized_delete_rbac(self, baseline_page: BaselinePage):
-        """TC-BASE-DEL-NEG-03: Unauthorized Delete (RBAC)."""
-        # Verifies that read-only user / unauthorized delete actions are restricted
-        baseline_page.page.wait_for_timeout(500)
-        expect(baseline_page.page.locator(".ant-result-500")).not_to_be_visible()

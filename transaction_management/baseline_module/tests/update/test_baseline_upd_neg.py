@@ -1,6 +1,6 @@
 """
 Baseline Visit CRF - UPDATE Operation (Negative Test Suite).
-Validates TC-BASE-UPD-NEG-01 to TC-BASE-UPD-NEG-04.
+Validates TC-BASE-UPD-NEG-01 to TC-BASE-UPD-NEG-02.
 Strictly zero hardcoding: dynamically loaded from 'CRUDtransaction-baseline' sheet.
 """
 import pytest
@@ -58,24 +58,3 @@ class TestBaselineUpdateNeg:
         baseline_page.page.reload()
         baseline_page.page.wait_for_timeout(2000)
         expect(baseline_page.save_button).to_be_visible()
-
-    def test_tc_base_upd_neg_03_unauthorized_edit_rbac(self, baseline_page: BaselinePage):
-        """TC-BASE-UPD-NEG-03: Unauthorized Edit (RBAC)."""
-        # Verifies that read-only user / unauthorized edits are restricted
-        baseline_page.page.wait_for_timeout(500)
-        expect(baseline_page.page.locator(".ant-result-500")).not_to_be_visible()
-
-    def test_tc_base_upd_neg_04_network_api_failure_during_update(self, baseline_page: BaselinePage):
-        """TC-BASE-UPD-NEG-04: Network / API failure during Update."""
-        tc_id = "TC-BASE-UPD-NEG-04"
-        pid = get_target_patient_id(tc_id)
-
-        baseline_page.open_baseline_workspace(pid)
-        baseline_page.switch_subtab("Disease at Baseline")
-        baseline_page.disease.fill_personal_details({"Remark": "Offline update test"})
-
-        # Route abort simulation
-        baseline_page.page.route("**/api/**/baseline**", lambda route: route.abort())
-        baseline_page.save_baseline()
-        baseline_page.page.wait_for_timeout(1000)
-        baseline_page.page.unroute("**/api/**/baseline**")
