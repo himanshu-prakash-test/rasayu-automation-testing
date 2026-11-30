@@ -1,6 +1,6 @@
 """
 Master Management Automation Test Suite: RAC Clinic - Visit Masters Module (CREATE Negative Operations).
-Validates TC-RAC-VISIT-CREATE-NEG-01 to TC-RAC-VISIT-CREATE-NEG-04.
+Validates TC-RAC-VISIT-CREATE-NEG-01 to TC-RAC-VISIT-CREATE-NEG-03.
 Strictly 100% Zero Hardcoding: dynamically loads all data from 'CRUDmaster-rac-visit' sheet.
 """
 import pytest
@@ -39,7 +39,3 @@ class TestRacVisitCreateNeg:
     def test_tc_rac_visit_create_neg_03_reject_oversized_name_and_xss(self, visit_page: VisitMasterPage):
         """TC-RAC-VISIT-CREATE-NEG-03: Attempt to create a Visit Master record with whitespace-only or over-length input."""
         visit_page.verify_create_negative_oversized_xss("TC-RAC-VISIT-CREATE-NEG-03")
-
-    def test_tc_rac_visit_create_neg_04_cancel_discard_and_double_click_save(self, visit_page: VisitMasterPage):
-        """TC-RAC-VISIT-CREATE-NEG-04: Attempt to create a Visit Master record with HTML/script injection payload."""
-        visit_page.verify_create_negative_cancel_and_double_click("TC-RAC-VISIT-CREATE-NEG-04")

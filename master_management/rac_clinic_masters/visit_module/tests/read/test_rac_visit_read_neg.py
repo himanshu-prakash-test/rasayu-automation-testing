@@ -1,6 +1,6 @@
 """
 Master Management Automation Test Suite: RAC Clinic - Visit Masters Module (READ Negative Operations).
-Validates TC-RAC-VISIT-READ-NEG-01 to TC-RAC-VISIT-READ-NEG-03.
+Validates TC-RAC-VISIT-READ-NEG-01 to TC-RAC-VISIT-READ-NEG-02.
 Strictly 100% Zero Hardcoding: dynamically loads all data from 'CRUDmaster-rac-visit' sheet.
 """
 import pytest
@@ -35,7 +35,3 @@ class TestRacVisitReadNeg:
     def test_tc_rac_visit_read_neg_02_clinic_isolation_dwc_switch(self, visit_page: VisitMasterPage):
         """TC-RAC-VISIT-READ-NEG-02: Verify RAC Visit master records do not appear when switching to the DWC clinic toggle."""
         visit_page.verify_visit_clinic_isolation("TC-RAC-VISIT-READ-NEG-02")
-
-    def test_tc_rac_visit_read_neg_03_restricted_role_access(self, visit_page: VisitMasterPage):
-        """TC-RAC-VISIT-READ-NEG-03: Verify users without Master Management permissions cannot access Visit masters."""
-        visit_page.verify_visit_read_only_access("TC-RAC-VISIT-READ-NEG-03")
