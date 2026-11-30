@@ -25,46 +25,45 @@ rasayu-automation-testing/
 │   └── utils/                                # Logging, environment configuration, & screenshot lifecycle management
 │
 ├── test_data/                                # Excel Test Datasets (Single Source of Truth)
-│   ├── Rasayu_Test_Cases (3).xlsx            # Standardized manual test case definitions
-│   └── Rasayu_Test_Data (3).xlsx             # Dynamic data sheets for all modules, clinics, and CRUD flows
+│   ├── Rasayu_Test_Cases (4).xlsx            # Standardized manual test case definitions
+│   └── Rasayu_Test_Data (4).xlsx             # Dynamic data sheets for all modules, clinics, and CRUD flows
 │
 ├── transaction_management/                   # Clinical Transaction & Patient Care Modules
-│   └── baseline_module/                      # Baseline Visit Case Report Form (CRF) CRUD (43 tests)
-│       ├── pages/                            # Decoupled Page Objects (Common, Disease, Hetu Sevan, Physician RAC)
+│   ├── baseline_module/                      # Baseline Visit Case Report Form (CRF) CRUD (35 tests)
+│   │   ├── pages/                            # Decoupled Page Objects (Common, Disease, Hetu Sevan, Physician RAC)
+│   │   ├── tests/                            # Pytest suites: create/, read/, update/, delete/ (Positive & Negative)
+│   │   ├── baseline_data.py                  # Module data adapter reading 'CRUDtransaction-baseline'
+│   │   └── README.md                         # Transaction baseline module documentation
+│   │
+│   └── OnExam_module/                        # On Examination Module CRUD (31 tests)
+│       ├── pages/                            # Decoupled Page Objects (OnExamListPage, OnExamFormPage)
 │       ├── tests/                            # Pytest suites: create/, read/, update/, delete/ (Positive & Negative)
-│       ├── baseline_data.py                  # Module data adapter reading 'createbaseline' & 'updatebaseline'
-│       └── README.md                         # Transaction baseline module documentation
+│       ├── onexam_data.py                    # Module data adapter reading 'CRUDtransaction-OnExam'
+│       └── README.md                         # Transaction on-examination module documentation
 │
 ├── master_management/                        # Master Data Management Modules (CRUD across Clinics)
 │   ├── conftest.py                           # Master management clinic switcher & admin navigation fixtures
 │   │
-│   ├── rac_clinic_masters/                   # Rasayu Ayurved Clinic (RAC) Masters (105 tests)
+│   ├── rac_clinic_masters/                   # Rasayu Ayurved Clinic (RAC) Masters (100 tests)
 │   │   ├── conftest.py                       # RAC clinic-specific fixtures & setup
-│   │   ├── baseline_module/                  # RAC Baseline Masters CRUD (76 tests)
+│   │   ├── baseline_module/                  # RAC Baseline Masters CRUD (73 tests)
 │   │   │   ├── pages/                        # MasterBasePage, MasterCreatePage, Read/Update/Delete pages
 │   │   │   ├── tests/                        # create/, read/, update/, delete/ test suites
-│   │   │   ├── rac_baseline_data.py          # Data adapter reading 'master-rac-createbaseline' / update
+│   │   │   ├── rac_baseline_data.py          # Data adapter reading 'CRUDmaster-rac-baseline'
 │   │   │   └── README.md
-│   │   ├── visit_module/                     # RAC Visit Masters CRUD (29 tests)
-│   │   │   ├── pages/                        # VisitMasterPage
-│   │   │   ├── tests/                        # create/, read/, update/, delete/ test suites
-│   │   │   ├── rac_visit_data.py             # Data adapter reading 'master-rac-createvisit' / update
-│   │   │   └── README.md
-│   │   └── OnExam_module/                    # Scaffolding for RAC On Examination masters
+│   │   └── visit_module/                     # RAC Visit Masters CRUD (27 tests)
+│   │       ├── pages/                        # VisitMasterPage
+│   │       ├── tests/                        # create/, read/, update/, delete/ test suites
+│   │       ├── rac_visit_data.py             # Data adapter reading 'CRUDmaster-rac-visit'
+│   │       └── README.md
 │   │
-│   └── dwc_clinic_masters/                   # Doctor Wellness Clinic (DWC) Masters (141 tests)
+│   └── dwc_clinic_masters/                   # Doctor Wellness Clinic (DWC) Masters (26 tests)
 │       ├── conftest.py                       # DWC clinic-specific fixtures & setup
-│       ├── baseline_module/                  # DWC Baseline Masters CRUD (112 tests)
-│       │   ├── pages/                        # DwcMasterBasePage, DwcCreatePage, DwcUpdatePage, DwcDeletePage
-│       │   ├── tests/                        # create/, update/, delete/ test suites
-│       │   ├── dwc_baseline_data.py          # Data adapter reading 'master-dwc-createbaseline' / update
-│       │   └── README.md
-│       ├── visit_module/                     # DWC Visit Masters CRUD (29 tests)
-│       │   ├── pages/                        # DwcVisitMasterPage
-│       │   ├── tests/                        # create/, read/, update/, delete/ test suites
-│       │   ├── dwc_visit_data.py             # Data adapter reading 'master-dwc-createvisit' / update
-│       │   └── README.md
-│       └── OnExam_module/                    # Scaffolding for DWC On Examination masters
+│       └── visit_module/                     # DWC Visit Masters CRUD (26 tests)
+│           ├── pages/                        # DwcVisitMasterPage, DwcMasterBasePage
+│           ├── tests/                        # create/, read/, update/, delete/ test suites
+│           ├── dwc_visit_data.py             # Data adapter reading 'CRUDmaster-dwc-visit'
+│           └── README.md
 │
 ├── conftest.py                               # Root pytest fixtures, session hooks, screenshot hooks
 ├── pytest.ini                                # Pytest configuration, markers, testpaths, and logging rules
@@ -79,13 +78,13 @@ rasayu-automation-testing/
 
 1. **Zero Hardcoded Data**:
    - Authentication credentials strictly reside in local `.env` (never committed to version control).
-   - All test payloads, patient identifiers, clinical options, dropdown targets, and boundary values are dynamically read from Excel (`test_data/Rasayu_Test_Data (3).xlsx`) through dedicated module data adapters.
+   - All test payloads, patient identifiers, clinical options, dropdown targets, and boundary values are dynamically read from Excel (`test_data/Rasayu_Test_Data (4).xlsx`) through dedicated module data adapters.
 2. **Headless Execution by Default**:
    - `pytest` runs in headless mode by default for high-speed local and CI/CD execution.
    - Use `--headed` flag whenever visual interaction or step-by-step debugging is required.
 3. **Automated Evidence & Screenshot Lifecycle**:
    - Full-page screenshots are automatically captured upon completion of every test case.
-   - Standardized naming convention based on official Test Case IDs (e.g. `TC-BASE-CREATE-POS-01.png`, `TC-MASTER-BASE-RAC-02.png`).
+   - Standardized naming convention based on official Test Case IDs (e.g. `TC-BASE-CREATE-POS-01.png`, `TC-POS-ONEXAM-01.png`).
    - Saved to the `screenshots/` directory and embedded directly into the HTML test report.
    - **Vanish on Session Start**: The `screenshots/` directory is automatically wiped clean when starting a new test run.
    - **100-File FIFO Retention**: Retains at most 100 screenshots; older files are automatically purged based on modification time.
@@ -97,16 +96,16 @@ rasayu-automation-testing/
 
 ---
 
-## 📊 Test Inventory & Coverage (289 Automated Test Cases)
+## 📊 Test Inventory & Coverage (192 Automated Test Cases)
 
 | Clinic / Domain | Module | CRUD Operation | Tests | Scope & Key Features Covered |
 | :--- | :--- | :---: | :---: | :--- |
-| **Transaction Management** | Baseline Visit CRF | Full CRUD | **43** | Demographics, Allergies, Diagnosis, Comorbidities, Family History, Medicines & Chemo, Chief Complaints, Vitals & ECOG, TNM Staging, Surgical/Radiation History, Hetu Sevan, Physician Opinion, Form Submission + 17 Boundary/Negative validations. |
-| **RAC Clinic Masters** | Baseline Module | Full CRUD | **76** | Marital Status, Consanguineous, Allergy Types, Disease Group/Type/Stage/Grading, Ayurvedic Nidan, Avastha, Avayava/Srotas/Dosha/Dhatu Vikriti, Therapy Response, Lineage, Obstetric History, Medicine Forms/Brands/Units, Chemo Regimens + 28 Negative cases. |
-| **RAC Clinic Masters** | Visit Module | Full CRUD | **29** | Follow-up visit clinical masters: Symptoms Type, Treatment Tolerability, Disease Progression, Adverse Drug Reactions, Compliance, Examination Findings + 12 Negative cases. |
-| **DWC Clinic Masters** | Baseline Module | Full CRUD | **112** | Doctor Wellness Clinic baseline master categories: Wellness Demographics, Lifestyle Habits, Prakriti/Vikriti, Metabolic Profiles, Preventive Protocols, Dietetics, Therapies + 21 Negative cases. |
-| **DWC Clinic Masters** | Visit Module | Full CRUD | **29** | Doctor Wellness Clinic follow-up visit masters: Vital Signs, Wellness Score, Routine Adherence, Dietary Logs, Session Feedback + 12 Negative cases. |
-| **Total Automated Suite** | | | **289** | **100% Automated Enterprise Test Catalog (0 Errors)** |
+| **Transaction Management** | Baseline Visit CRF | Full CRUD | **35** | Dynamic editable patient selection (deceased filter), Demographics, Allergies, Diagnosis, Comorbidities, Chief Complaints, Vitals, Hetu Sevan, Physician Opinion + 10 Negative cases. |
+| **Transaction Management** | On Examination Module | Full CRUD | **31** | 14 clinical sections (General, Vitals, Systemic, Ashtavidha Pariksha, etc.), converter modals, photo uploads, repeater rows, form draft/submit + 13 Negative cases. |
+| **RAC Clinic Masters** | Baseline Module | Full CRUD | **73** | Marital Status, Consanguineous, Allergy Types, Disease Group/Type/Stage/Grading, Ayurvedic Nidan, Avastha, Avayava/Srotas/Dosha/Dhatu Vikriti, Therapy Response, Lineage, Obstetric History + 23 Negative cases. |
+| **RAC Clinic Masters** | Visit Module | Full CRUD | **27** | Follow-up visit clinical masters: Symptoms Type, Treatment Tolerability, Disease Progression, Adverse Drug Reactions, Compliance, Examination Findings + 11 Negative cases. |
+| **DWC Clinic Masters** | Visit Module | Full CRUD | **26** | Doctor Wellness Clinic follow-up visit masters: Vital Signs, Wellness Score, Routine Adherence, Dietary Logs, Session Feedback + 10 Negative cases. |
+| **Total Automated Suite** | | | **192** | **100% Automated Enterprise Test Catalog (0 Errors)** |
 
 ---
 
@@ -116,12 +115,12 @@ The project repository ([himanshu-prakash-test/rasayu-automation-testing](https:
 
 | Branch Name | Clinic & Module | Test Scope | Remote Status |
 | :--- | :--- | :---: | :--- |
-| **`main`** | **Production Core** | **289 Tests** | ✅ Up-to-date with `origin/main` |
-| **`rac/baseline`** | RAC Clinic — Baseline Module | 76 Tests | ✅ Pushed (`origin/rac/baseline`) |
-| **`rac/visit`** | RAC Clinic — Visit Module | 29 Tests | ✅ Pushed (`origin/rac/visit`) |
-| **`dwc/baseline`** | DWC Clinic — Baseline Module | 112 Tests | ✅ Pushed (`origin/dwc/baseline`) |
-| **`dwc/visit`** | DWC Clinic — Visit Module | 29 Tests | ✅ Pushed (`origin/dwc/visit`) |
-| **`feat/transaction-baseline-crud`** | Transaction Management — Baseline CRF | 43 Tests | ✅ Pushed & Merged |
+| **`main`** | **Production Core** | **192 Tests** | ✅ Up-to-date with `origin/main` |
+| **`rac/baseline`** | RAC Clinic — Baseline Module | 73 Tests | ✅ Tracked |
+| **`rac/visit`** | RAC Clinic — Visit Module | 27 Tests | ✅ Tracked |
+| **`dwc/visit`** | DWC Clinic — Visit Module | 26 Tests | ✅ Tracked |
+| **`feat/transaction-baseline-crud`** | Transaction Management — Baseline CRF | 35 Tests | ✅ Pushed & Merged |
+| **`feat/transaction-onexam-crud`** | Transaction Management — On Examination | 31 Tests | ✅ Pushed & Merged |
 
 ---
 
@@ -166,7 +165,7 @@ DEFAULT_CLINIC=RAC
 
 ## 💻 Test Execution Commands
 
-### 1. Run the Entire Automation Suite (289 Tests)
+### 1. Run the Entire Automation Suite (192 Tests)
 ```powershell
 # Run all tests in headless mode (default)
 pytest
@@ -178,31 +177,34 @@ pytest --headed
 pytest --collect-only -q
 ```
 
-### 2. Run by Clinic
+### 2. Run by Clinic / Domain
 ```powershell
-# Run all RAC Clinic Master tests (105 tests)
+# Run all RAC Clinic Master tests (100 tests)
 pytest master_management/rac_clinic_masters/
 
-# Run all DWC Clinic Master tests (141 tests)
+# Run all DWC Clinic Master tests (26 tests)
 pytest master_management/dwc_clinic_masters/
 
-# Run all Transaction Management tests (43 tests)
+# Run all Transaction Management tests (66 tests)
 pytest transaction_management/
 ```
 
 ### 3. Run by Module
 ```powershell
-# Run RAC Baseline Module (76 tests)
+# Run RAC Baseline Module (73 tests)
 pytest master_management/rac_clinic_masters/baseline_module/
 
-# Run RAC Visit Module (29 tests)
+# Run RAC Visit Module (27 tests)
 pytest master_management/rac_clinic_masters/visit_module/
 
-# Run DWC Baseline Module (112 tests)
-pytest master_management/dwc_clinic_masters/baseline_module/
-
-# Run DWC Visit Module (29 tests)
+# Run DWC Visit Module (26 tests)
 pytest master_management/dwc_clinic_masters/visit_module/
+
+# Run Transaction Baseline Module (35 tests)
+pytest transaction_management/baseline_module/
+
+# Run Transaction On Examination Module (31 tests)
+pytest transaction_management/OnExam_module/
 ```
 
 ### 4. Run by CRUD Operation
