@@ -26,7 +26,8 @@ SHEET_NAME = "CRUDmaster-dwc-visit"
 
 def get_visit_test_data(test_case_id: str) -> TestDataRecord:
     """Retrieve test data record by Test Case ID from 'CRUDmaster-dwc-visit' sheet."""
-    return get_test_data_by_id(test_case_id, sheet_name=SHEET_NAME)
+    norm_id = test_case_id.replace("TC-DWC-VIS-", "TC-DWC-VISIT-")
+    return get_test_data_by_id(norm_id, sheet_name=SHEET_NAME)
 
 
 def get_all_visit_test_data() -> List[TestDataRecord]:
