@@ -18,10 +18,15 @@ on:
           - 'transaction_management/baseline_module/tests/read'
           - 'transaction_management/baseline_module/tests/update'
           - 'transaction_management/baseline_module/tests/delete'
+          - 'transaction_management/OnExam_module/tests'
+          - 'transaction_management/OnExam_module/tests/create'
+          - 'transaction_management/OnExam_module/tests/read'
+          - 'transaction_management/OnExam_module/tests/update'
+          - 'transaction_management/OnExam_module/tests/delete'
           - 'master_management'
           - 'all'
       marker:
-        description: 'Pytest marker expression (e.g. baseline, smoke, positive, negative)'
+        description: 'Pytest marker expression (e.g. baseline, onexam, smoke, positive, negative)'
         required: false
         default: 'baseline'
         type: string
