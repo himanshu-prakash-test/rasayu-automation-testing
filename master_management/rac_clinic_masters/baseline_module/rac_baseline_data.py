@@ -22,10 +22,10 @@ except ImportError:
     )
     from test_data.data_models import TestDataRecord, TestCaseRecord
 
-MASTER_CREATE_SHEET = "createmaster-rac-baseline"
-MASTER_READ_SHEET = "readmaster-rac-baseline"
-MASTER_UPDATE_SHEET = "updatemaster-rac-baseline"
-MASTER_DELETE_SHEET = "deletemaster-rac-baseline"
+MASTER_CREATE_SHEET = "CRUDmaster-rac-baseline"
+MASTER_READ_SHEET = "CRUDmaster-rac-baseline"
+MASTER_UPDATE_SHEET = "CRUDmaster-rac-baseline"
+MASTER_DELETE_SHEET = "CRUDmaster-rac-baseline"
 
 # ==================== CREATE ====================
 def get_master_baseline_test_data(test_case_id: str) -> TestDataRecord:

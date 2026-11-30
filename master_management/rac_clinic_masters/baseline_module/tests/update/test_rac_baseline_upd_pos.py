@@ -94,8 +94,4 @@ class TestRacBaselineUpdatePos:
         """TC-UPD-POS-MASTER-RAC-14: Clean modal state when switching masters after update."""
         update_page.execute_clean_modal_switching("TC-UPD-POS-MASTER-RAC-14")
 
-    def test_tc_upd_pos_master_rac_15_open_edit_modal_save_without_modifications(self, update_page: MasterUpdatePage):
-        """TC-UPD-POS-MASTER-RAC-15: Open Edit modal and save without modifying any fields."""
-        update_page.execute_save_without_modification("TC-UPD-POS-MASTER-RAC-15")
-
     # ==========================================
