@@ -11,7 +11,10 @@ import time
 from typing import Dict, List, Optional, Tuple
 from playwright.sync_api import Locator, Page, expect
 
-from master_management.dwc_clinic_masters.baseline_module.pages.dwc_master_base_page import DwcMasterBasePage
+try:
+    from .dwc_master_base_page import DwcMasterBasePage
+except ImportError:
+    from master_management.dwc_clinic_masters.visit_module.pages.dwc_master_base_page import DwcMasterBasePage
 
 from ..dwc_visit_data import (
     get_visit_test_data,

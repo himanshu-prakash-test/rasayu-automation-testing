@@ -1,6 +1,6 @@
 """
 Master Management Automation Test Suite: DWC Clinic - Visit Masters Module (UPDATE Negative Operations).
-Validates TC-DWC-VIS-UPD-NEG-01 to TC-DWC-VIS-UPD-NEG-03.
+Validates TC-DWC-VISIT-UPD-NEG-01 to TC-DWC-VISIT-UPD-NEG-03.
 Strictly 100% Zero Hardcoding: dynamically loads all data from 'CRUDmaster-dwc-visit' sheet.
 """
 import pytest
@@ -28,14 +28,14 @@ def visit_page(authenticated_page: Page) -> DwcVisitMasterPage:
 class TestDwcVisitUpdateNeg:
     """Negative test cases for DWC Visit Master Update operations (Zero Hardcoded Data)."""
 
-    def test_tc_dwc_vis_upd_neg_01_blank_name_rejection(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-UPD-NEG-01: Reject blank Symptom Name on update."""
-        visit_page.verify_update_negative_blank_name("TC-DWC-VIS-UPD-NEG-01")
+    def test_tc_dwc_visit_upd_neg_01_blank_name_rejection(self, visit_page: DwcVisitMasterPage):
+        """TC-DWC-VISIT-UPD-NEG-01: Reject blank Symptom Name on update."""
+        visit_page.verify_update_negative_blank_name("TC-DWC-VISIT-UPD-NEG-01")
 
-    def test_tc_dwc_vis_upd_neg_02_duplicate_name_rejection(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-UPD-NEG-02: Reject renaming Symptom to an existing Name."""
-        visit_page.verify_update_negative_duplicate_name("TC-DWC-VIS-UPD-NEG-02")
+    def test_tc_dwc_visit_upd_neg_02_duplicate_name_rejection(self, visit_page: DwcVisitMasterPage):
+        """TC-DWC-VISIT-UPD-NEG-02: Reject renaming Symptom to an existing Name."""
+        visit_page.verify_update_negative_duplicate_name("TC-DWC-VISIT-UPD-NEG-02")
 
-    def test_tc_dwc_vis_upd_neg_03_cancel_discard_edits(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-UPD-NEG-03: Verify Cancel discards unsaved edits on existing record."""
-        visit_page.verify_update_negative_cancel_discard("TC-DWC-VIS-UPD-NEG-03")
+    def test_tc_dwc_visit_upd_neg_03_cancel_discard_edits(self, visit_page: DwcVisitMasterPage):
+        """TC-DWC-VISIT-UPD-NEG-03: Verify Cancel discards unsaved edits on existing record."""
+        visit_page.verify_update_negative_cancel_discard("TC-DWC-VISIT-UPD-NEG-03")

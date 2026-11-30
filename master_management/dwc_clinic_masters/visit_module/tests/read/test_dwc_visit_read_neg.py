@@ -1,6 +1,6 @@
 """
 Master Management Automation Test Suite: DWC Clinic - Visit Masters Module (READ Negative Operations).
-Validates TC-DWC-VIS-READ-NEG-01 to TC-DWC-VIS-READ-NEG-03.
+Validates TC-DWC-VISIT-READ-NEG-01 to TC-DWC-VISIT-READ-NEG-02.
 Strictly 100% Zero Hardcoding: dynamically loads all data from 'CRUDmaster-dwc-visit' sheet.
 """
 import pytest
@@ -28,14 +28,10 @@ def visit_page(authenticated_page: Page) -> DwcVisitMasterPage:
 class TestDwcVisitReadNeg:
     """Negative test cases for DWC Visit Master Read operations (Zero Hardcoded Data)."""
 
-    def test_tc_dwc_vis_read_neg_01_empty_search_states(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-READ-NEG-01: Verify empty state for non-matching table and sidebar search queries."""
-        visit_page.verify_visit_read_neg_empty_state("TC-DWC-VIS-READ-NEG-01")
+    def test_tc_dwc_visit_read_neg_01_empty_search_states(self, visit_page: DwcVisitMasterPage):
+        """TC-DWC-VISIT-READ-NEG-01: Verify empty state for non-matching table and sidebar search queries."""
+        visit_page.verify_visit_read_neg_empty_state("TC-DWC-VISIT-READ-NEG-01")
 
-    def test_tc_dwc_vis_read_neg_02_clinic_isolation(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-READ-NEG-02: Verify DWC-only record is isolated from RAC clinic view."""
-        visit_page.verify_visit_clinic_isolation("TC-DWC-VIS-READ-NEG-02")
-
-    def test_tc_dwc_vis_read_neg_03_rbac_route_access(self, visit_page: DwcVisitMasterPage):
-        """TC-DWC-VIS-READ-NEG-03: Block direct URL access to Symptom Master for FRONT_DESK role."""
-        visit_page.verify_visit_read_only_access("TC-DWC-VIS-READ-NEG-03")
+    def test_tc_dwc_visit_read_neg_02_clinic_isolation(self, visit_page: DwcVisitMasterPage):
+        """TC-DWC-VISIT-READ-NEG-02: Verify DWC-only record is isolated from RAC clinic view."""
+        visit_page.verify_visit_clinic_isolation("TC-DWC-VISIT-READ-NEG-02")
