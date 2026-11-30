@@ -92,7 +92,7 @@ def parse_payload(payload: str) -> Dict[str, str]:
         .replace("[FROM_ENV:ADMIN_PASSWORD]", config.admin_password)
     )
 
-    parts = [p.strip() for p in re.split(r"[\r\n|]+", resolved) if p.strip()]
+    parts = [p.strip() for p in re.split(r"[\r\n|•]+", resolved) if p.strip()]
     for part in parts:
         if ":" in part:
             k, v = part.split(":", 1)

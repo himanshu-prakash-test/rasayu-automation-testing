@@ -19,7 +19,13 @@ class CustomLogger:
     def info(self, msg: str, *args):
         self.logger.info(msg, *args)
 
+    def debug(self, msg: str, *args):
+        self.logger.debug(msg, *args)
+
     def warn(self, msg: str, *args):
+        self.logger.warning(msg, *args)
+
+    def warning(self, msg: str, *args):
         self.logger.warning(msg, *args)
 
     def error(self, msg: str, *args):

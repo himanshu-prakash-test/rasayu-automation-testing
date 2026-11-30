@@ -44,6 +44,10 @@ class LoginPage(BasePage):
 
     def login(self, username: Optional[str] = None, password: Optional[str] = None) -> None:
         """Logs into the system with either provided or default environment credentials."""
+        if self.sso_redirect_trigger.is_visible():
+            self.logger.info("Already logged into administration dashboard.")
+            return
+
         user = username if username is not None else config.admin_username
         pwd = password if password is not None else config.admin_password
 
