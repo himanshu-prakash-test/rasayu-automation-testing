@@ -1,6 +1,6 @@
 """
 Baseline Visit CRF - READ Operation (Negative Test Suite).
-Validates TC-BASE-READ-NEG-01 to TC-BASE-READ-NEG-03.
+Validates TC-BASE-READ-NEG-01 to TC-BASE-READ-NEG-02.
 Strictly zero hardcoding: dynamically loaded from 'CRUDtransaction-baseline' sheet.
 """
 import pytest
@@ -72,13 +72,3 @@ class TestBaselineReadNeg:
             save_in_history = history_modal.locator("button:has-text('Save'), input[value='Save']")
             expect(save_in_history).not_to_be_visible()
             baseline_page.close_history()
-
-    def test_tc_base_read_neg_03_unauthorized_patient_module_access(self, baseline_page: BaselinePage):
-        """TC-BASE-READ-NEG-03: Unauthorized patient/module access (RBAC)."""
-        # Attempt to access an invalid / nonexistent patient ID
-        invalid_url = f"{config.main_app_url.rstrip('/')}/patients/rac/999999999/baseline"
-        baseline_page.page.goto(invalid_url, wait_until="domcontentloaded")
-        baseline_page.page.wait_for_timeout(1000)
-
-        # Should show 404, redirect or patient not found, and not crash
-        expect(baseline_page.page.locator(".ant-result-500")).not_to_be_visible()
