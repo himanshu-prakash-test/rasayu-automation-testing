@@ -1,10 +1,8 @@
 import os
-import re
 import sys
 import time
-import webbrowser
 from pathlib import Path
-from typing import Optional
+from typing import Any, Generator, Optional
 
 # Add project root, shared_tools, and module roots to sys.path
 ROOT_DIR = Path(__file__).resolve().parent
@@ -23,37 +21,22 @@ for p in (
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import pytest
-from playwright.sync_api import sync_playwright, Browser, BrowserContext, Page
+import pytest  # noqa: E402
+from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright  # noqa: E402
 
-try:
-    from shared_tools.utils.env_config import config
-    from shared_tools.auth.login_page import LoginPage
-    from shared_tools.components.navigation_menu import NavigationMenu
-    from shared_tools.popup.modal_handler import ModalDialogHandler
-    from shared_tools.popup.toast_handler import ToastHandler
-    from shared_tools.popup.confirmation_popup import ConfirmationPopup
-    from shared_tools.popup.summary_popup import show_summary_popup
-    from shared_tools.reporter import PytestReporterPlugin
-    from shared_tools.utils.screenshot_manager import (
-        capture_test_screenshot,
-        get_page_from_item,
-        clear_screenshots_folder,
-    )
-except ImportError:
-    from utils.env_config import config
-    from auth.login_page import LoginPage
-    from components.navigation_menu import NavigationMenu
-    from popup.modal_handler import ModalDialogHandler
-    from popup.toast_handler import ToastHandler
-    from popup.confirmation_popup import ConfirmationPopup
-    from popup.summary_popup import show_summary_popup
-    from reporter import PytestReporterPlugin
-    from utils.screenshot_manager import (
-        capture_test_screenshot,
-        get_page_from_item,
-        clear_screenshots_folder,
-    )
+from shared_tools.utils.env_config import config  # noqa: E402
+from shared_tools.auth.login_page import LoginPage  # noqa: E402
+from shared_tools.components.navigation_menu import NavigationMenu  # noqa: E402
+from shared_tools.popup.modal_handler import ModalDialogHandler  # noqa: E402
+from shared_tools.popup.toast_handler import ToastHandler  # noqa: E402
+from shared_tools.popup.confirmation_popup import ConfirmationPopup  # noqa: E402
+from shared_tools.popup.summary_popup import show_summary_popup  # noqa: E402
+from shared_tools.reporter import PytestReporterPlugin  # noqa: E402
+from shared_tools.utils.screenshot_manager import (  # noqa: E402
+    capture_test_screenshot,
+    get_page_from_item,
+    clear_screenshots_folder,
+)
 
 # Global session reporter plugin instance
 reporter_plugin = PytestReporterPlugin(suite_title="Rasayu Clinical Portal Automation")
@@ -61,33 +44,33 @@ reporter_plugin = PytestReporterPlugin(suite_title="Rasayu Clinical Portal Autom
 
 def pytest_addoption(parser):
     """Adds CLI flags for headed/headless mode and summary popup control."""
-    try:
+    existing_opts = [
+        name
+        for group in ([parser._anonymous] + parser._groups)
+        for opt in group.options
+        for name in opt.names()
+    ]
+    if "--headed" not in existing_opts:
         parser.addoption(
             "--headed",
             action="store_true",
             default=False,
             help="Run browser in visible (headed) GUI window mode."
         )
-    except ValueError:
-        pass
-    try:
+    if "--headless" not in existing_opts:
         parser.addoption(
             "--headless",
             action="store_true",
             default=False,
             help="Run browser in headless background mode."
         )
-    except ValueError:
-        pass
-    try:
+    if "--popup" not in existing_opts:
         parser.addoption(
             "--popup",
             action="store_true",
             default=False,
             help="Display desktop summary popup."
         )
-    except ValueError:
-        pass
 
 
 def pytest_sessionstart(session):
@@ -271,8 +254,9 @@ def authenticated_page(page: Page, login_page: LoginPage, context: BrowserContex
 
     # Fallback: full authentication flow (resilient against expired tokens on production)
     login_page.open()
-    login_page.login(config.admin_username, config.admin_password)
-    login_page.verify_login_success()
+    if not login_page.sso_redirect_trigger.is_visible():
+        login_page.login(config.admin_username, config.admin_password)
+        login_page.verify_login_success()
     login_page.redirect_to_main_website()
 
     # Refresh cached storage state for subsequent tests
@@ -306,13 +290,13 @@ def confirmation_popup(page: Page) -> ConfirmationPopup:
 
 
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
-def pytest_runtest_makereport(item, call):
+def pytest_runtest_makereport(item: Any, call: Any) -> Generator[None, Any, None]:
     """
     Captures test outcome per test case, takes visual validation screenshots
     upon completion of each test case (named by Test Case ID, with a 100-file ceiling),
     and records detailed execution metadata into the HTML reporter plugin.
     """
-    outcome = yield
+    outcome: Any = yield
     report = outcome.get_result()
 
     # Capture when test execution finishes or if setup failed / skipped
@@ -363,7 +347,7 @@ def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool 
     is_headless_linux = sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
 
     if (is_github_actions or is_headless_linux) and not force_popup:
-        print(f"\n[CI/CD] Remote headless environment detected. Summary popup bypassed.")
+        print("\n[CI/CD] Remote headless environment detected. Summary popup bypassed.")
         return
 
     # Check if interrupted via keyboard (Ctrl+C)
