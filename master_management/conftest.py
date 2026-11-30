@@ -4,10 +4,7 @@ Shared Masters navigation and DWC/RAC switcher fixtures.
 import pytest
 from playwright.sync_api import Page
 
-try:
-    from shared_tools.utils.env_config import config
-except ImportError:
-    from utils.env_config import config
+from shared_tools.utils.env_config import config
 
 
 @pytest.fixture(scope="function")
