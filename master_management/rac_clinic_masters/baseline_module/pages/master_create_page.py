@@ -14,7 +14,10 @@ from ..rac_baseline_data import (
     get_search_input_term,
     get_switch_master_targets,
 )
-from utils.logger import get_logger
+try:
+    from shared_tools.utils.logger import get_logger
+except ImportError:
+    from utils.logger import get_logger
 
 logger = get_logger("RacBaselineMasterPage")
 

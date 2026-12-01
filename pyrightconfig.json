@@ -1,0 +1,18 @@
+{
+  "include": [
+    ".",
+    "shared_tools",
+    "master_management",
+    "transaction_management",
+    "test_data"
+  ],
+  "extraPaths": [
+    ".",
+    "shared_tools",
+    "master_management",
+    "transaction_management",
+    "test_data"
+  ],
+  "reportMissingImports": false,
+  "pythonVersion": "3.10"
+}

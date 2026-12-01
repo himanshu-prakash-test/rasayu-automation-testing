@@ -17,7 +17,10 @@ from ..rac_baseline_data import (
     get_switch_targets,
     get_status_toggle_targets,
 )
-from utils.logger import get_logger
+try:
+    from shared_tools.utils.logger import get_logger
+except ImportError:
+    from utils.logger import get_logger
 
 logger = get_logger("MasterUpdatePage")
 
