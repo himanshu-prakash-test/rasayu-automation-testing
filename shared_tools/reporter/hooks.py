@@ -34,22 +34,27 @@ def _extract_tc_id(item) -> str:
 
 
 def _extract_module_name(nodeid: str) -> str:
-    """Determine friendly module name from nodeid path."""
-    n = nodeid.lower()
-    if "baseline" in n:
-        return "Transaction - Baseline Visit"
-    if "icu" in n:
-        return "Master Management - RAC ICU"
-    if "on_exam" in n or "onexam" in n:
-        return "Transaction - On Exam"
-    if "master" in n and "rac" in n:
-        return "Master Management - RAC Clinic"
-    if "master" in n and "dwc" in n:
-        return "Master Management - DWC Clinic"
-    if "master" in n:
-        return "Master Management"
-    if "transaction" in n:
-        return "Transaction Module"
+    """Determine friendly module name from nodeid path across all 10 modules."""
+    n = nodeid.lower().replace("\\", "/")
+    if "master_management" in n:
+        clinic = "RAC" if "rac_clinic" in n else "DWC" if "dwc_clinic" in n else "Clinic"
+        if "icu_module" in n or "icu" in n:
+            return f"Master Management - {clinic} ICU"
+        if "onexam_module" in n or "on_exam" in n:
+            return f"Master Management - {clinic} On Exam"
+        if "visit_module" in n:
+            return f"Master Management - {clinic} Visit"
+        if "baseline_module" in n:
+            return f"Master Management - {clinic} Baseline"
+        return f"Master Management - {clinic}"
+    if "transaction_management" in n:
+        if "baseline_module" in n:
+            return "Transaction - Baseline Visit"
+        if "onexam_module" in n or "on_exam" in n:
+            return "Transaction - On Exam"
+        if "visit_module" in n:
+            return "Transaction - Visit & Intervisit"
+        return "Transaction Management"
     if "login" in n or "auth" in n:
         return "Authentication & Access"
     return "Clinical Portal Automation"
