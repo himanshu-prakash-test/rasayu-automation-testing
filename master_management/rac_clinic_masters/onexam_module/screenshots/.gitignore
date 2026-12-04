@@ -1,0 +1,3 @@
+# Ignore generated screenshots inside this module while keeping the folder tracked in Git
+*
+!.gitignore
