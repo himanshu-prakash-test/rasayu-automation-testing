@@ -5,7 +5,7 @@ Enterprise-grade, modular end-to-end UI test automation framework built with **P
 - **Main Clinical Portal (`MAIN_APP_URL`)**: `https://rasayu-stg.corecotechnologies.com/`
 - **Admin & SSO Portal (`BASE_URL`)**: `http://54.169.232.62/admin/`
 - **Repository**: [himanshu-prakash-test/rasayu-automation-testing](https://github.com/himanshu-prakash-test/rasayu-automation-testing)
-- **Automated Test Coverage**: **345 End-to-End Test Cases** across **9 Modules** (237 Master Management + 108 Transaction Management)
+- **Automated Test Coverage**: **386 End-to-End Test Cases** across **10 Modules** (278 Master Management + 108 Transaction Management)
 
 ---
 
@@ -30,14 +30,14 @@ All dependencies and runner plugins are configured in [`requirements.txt`](./req
 | Category | Framework / Library | Version / Config | Role in Framework |
 | :--- | :--- | :--- | :--- |
 | **Browser Engine** | **Playwright** & **`pytest-playwright`** | `playwright>=1.50.0`, `pytest-playwright>=0.5.0` | Drives Chromium (default headless; `--headed` supported) with auto-waiting locators, web-first `expect()` assertions, and isolated `BrowserContext` per test. |
-| **Test Runner** | **pytest** | `pytest>=8.0.0` | Test discovery (`test_*.py`, `Test*`, `test_*`), fixture scoping (`session` & `function`), custom markers (`positive`, `negative`, `rac`, `dwc`, `baseline`, `visit`, `intervisit`, `onexam`, `create`, `read`, `update`, `delete`), and lifecycle hooks. |
+| **Test Runner** | **pytest** | `pytest>=8.0.0` | Test discovery (`test_*.py`, `Test*`, `test_*`), fixture scoping (`session` & `function`), custom markers (`positive`, `negative`, `rac`, `dwc`, `baseline`, `visit`, `intervisit`, `onexam`, `icu`, `create`, `read`, `update`, `delete`), and lifecycle hooks. |
 | **Retry Mechanism** | **pytest-rerunfailures** | `pytest-rerunfailures>=14.0` | Configured via `addopts` (`--reruns 1 --reruns-delay 2`) in `pytest.ini` to mitigate transient network/UI timing flakiness without masking deterministic bugs. |
 | **Data-Driven Engine** | **OpenPyXL** + Python `@dataclass` | `openpyxl>=3.1.2` | Dynamically parses `test_data/Rasayu_Test_Cases.xlsx` & `test_data/Rasayu_Test_Data.xlsx` via `@lru_cache` readers and universal pipe/newline payload tokenizers (`parse_payload`), achieving **100% Zero Hardcoding**. |
 | **Configuration & Secrets** | **python-dotenv** + Frozen `@dataclass` | `python-dotenv>=1.0.0` | Loads `.env` credentials (`ADMIN_USERNAME`, `ADMIN_PASSWORD`), URLs, clinic defaults, and optional patient overrides cleanly in `shared_tools/utils/env_config.py`. |
 | **HTML & CI Reporting** | **`pytest-html`** + Custom **`PytestReporterPlugin`** + JUnit XML | `pytest-html>=4.0.0` | Produces `reports/pytest-report.html`, JUnit XML (`reports/junit.xml`), and Coreco-branded dashboards (`reports/rasayu_clinical_report_*.html`) with KPI cards, stack traces, and embedded screenshots. |
 | **API / HTTP Utilities** | **Requests** | `requests>=2.31.0` | Lightweight HTTP client support for helper utilities and environment/API checks. |
 | **Desktop Notification** | **Tkinter (Python stdlib)** | `shared_tools/popup/summary_popup.py` | Displays an interactive end-of-run summary dialog on Windows/macOS workstations with a one-click report launcher (automatically bypassed when `GITHUB_ACTIONS=true` or headless Linux without `DISPLAY`). |
-| **CI/CD Automation** | **GitHub Actions** | `.github/workflows/clinical_automation_ci.yml` | Runs headless Chromium suites on `ubuntu-latest` with `workflow_dispatch` inputs for target module, markers, and browser engine, uploading HTML reports and screenshots as build artifacts. |
+| **CI/CD Automation** | **Jenkins & GitHub Actions** | `Jenkinsfile` & `.github/workflows/clinical_automation_ci.yml` | Parameterized Jenkins pipeline (`TARGET_SUITE`, `PYTEST_MARKER`, `RUN_LIVE_E2E`, JUnit & artifact archiving) alongside GitHub Actions headless Chromium CI. |
 
 ---
 
@@ -113,7 +113,8 @@ Development followed a modular **Feature Branch & Pull Request** model so each c
 | **`dwc/onexam-master-crud`** | **Mrugank** | [PR #11](https://github.com/himanshu-prakash-test/rasayu-automation-testing/pull/11) | `3d8946f` | Implemented **DWC Clinic On Examination Masters** (`dwc_onexam_base_page.py`, Create/Read/Update/Delete pages, `dwc_onexam_data.py`) covering 48 sub-modules mapped to `CRUDmaster_dwc_on_examination`. | **20 Tests** | ✅ Merged |
 | **`refactor/repo-cleanup`** | **Himanshu** | [PR #8](https://github.com/himanshu-prakash-test/rasayu-automation-testing/pull/8) | `b674d03` | Pruned empty scaffold directories and legacy workbooks, consolidated documentation across modules. | Repo Cleanup | ✅ Merged |
 | **Core Updates on `main`** | **Mrugank** | Direct core commits (`f79edcf`, `1403c1e`) | `1403c1e` | Added optional patient ID/name overrides in `.env.example`, standardized `Rasayu_Test_Cases.xlsx` & `Rasayu_Test_Data.xlsx`, added `debug()`/`warning()` to `CustomLogger`, added `intervisit` pytest marker, and hardened `LoginPage` already-authenticated check. | Core Refactors | ✅ On `main` |
-| **`main`** | **Both** | All (`#1`–`#12`) | `f507698` | Production-ready integration branch containing all **345 tests** and unified tooling. | **345 Tests** | ✅ Active Base |
+| **`rac/icu-master-crud`** | **Himanshu** | Pending PR | Current | Built **RAC Clinic ICU Masters** (`rac_icu_base_page.py`, Create/Read/Update/Delete pages, `rac_icu_data.py`) across 20 ICU sub-modules (`CRUDmaster-icu-rac`) + root `Jenkinsfile` CI/CD alignment. | **41 Tests** | 🚀 Active Branch |
+| **`main`** | **Both** | All (`#1`–`#14`) | `6015bfa` | Production-ready integration branch with green CI checks and unified tooling. | **386 Tests** | ✅ Active Base |
 
 ---
 
@@ -261,13 +262,26 @@ rasayu-automation-testing/
 │               ├── test_visit_del_pos.py
 │               └── test_visit_del_neg.py
 │
-├── master_management/                            # Master Data Configuration Modules (237 Tests)
+├── master_management/                            # Master Data Configuration Modules (278 Tests)
 │   ├── __init__.py
 │   ├── conftest.py                               # rac_clinic_switcher & dwc_clinic_switcher fixtures
 │   │
-│   ├── rac_clinic_masters/                       # Rasayu Ayurved Clinic (RAC) Masters (120 Tests)
+│   ├── rac_clinic_masters/                       # Rasayu Ayurved Clinic (RAC) Masters (161 Tests)
 │   │   ├── __init__.py
 │   │   ├── conftest.py                           # RAC clinic navigation & authenticated setup
+│   │   │
+│   │   ├── icu_module/                           # RAC ICU Masters CRUD (41 Tests — Himanshu)
+│   │   │   ├── __init__.py
+│   │   │   ├── README.md
+│   │   │   ├── rac_icu_data.py                   # Reads 'CRUDmaster-icu-rac'
+│   │   │   ├── pages/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── rac_icu_base_page.py
+│   │   │   │   ├── rac_icu_create_page.py
+│   │   │   │   ├── rac_icu_read_page.py
+│   │   │   │   ├── rac_icu_update_page.py
+│   │   │   │   └── rac_icu_delete_page.py
+│   │   │   └── tests/                            # create/, read/, update/, delete/ (*_pos.py & *_neg.py)
 │   │   │
 │   │   ├── baseline_module/                      # RAC Baseline Masters CRUD (73 Tests — Himanshu)
 │   │   │   ├── __init__.py
@@ -345,6 +359,7 @@ rasayu-automation-testing/
 │           │   └── dwc_onexam_delete_page.py
 │           └── tests/                            # create/, read/, update/, delete/ (*_pos.py & *_neg.py)
 │
+├── Jenkinsfile                                   # Declarative Jenkins CI/CD pipeline (Headless E2E, JUnit & Artifacts)
 ├── conftest.py                                   # Root pytest config, browser/SSO fixtures, ordering & screenshot hooks
 ├── pytest.ini                                    # Pytest discovery, pythonpath, addopts, & custom markers
 ├── pyrightconfig.json                            # Pyright / IDE import path configuration
@@ -370,10 +385,11 @@ Every test suite maps 1:1 to a dedicated worksheet inside [`test_data/Rasayu_Tes
 | **RAC Clinic Masters** | **Baseline Module** | `CRUDmaster-rac-baseline` | **Himanshu** | `rac/baseline` | 50 | 23 | **73** | Standalone, dependent child, Hetu Sevan, & Physician Opinion masters, pagination, search/sort, history audit modals, clinic isolation, referential integrity checks. |
 | **RAC Clinic Masters** | **Visit Module** | `CRUDmaster-rac-visit` | **Himanshu** | `rac/visit` | 16 | 11 | **27** | Follow-up visit clinical masters (Symptom Type, Tolerability, Progression, ADR, Compliance), accordion counts, keyboard shortcuts, RBAC/duplicate checks. |
 | **RAC Clinic Masters** | **On Examination Module** | `CRUDmaster_rac_on_examination` | **Mrugank** | `rac/onexam-master-crud` | 14 | 6 | **20** | 22 RAC On-Exam sub-modules (BP Position, Vision Scale, Pulse, Ashtavidha Pariksha, Palpation, Percussion, Photo Site), sorting, clinic isolation, referential checks. |
+| **RAC Clinic Masters** | **ICU Module** | `CRUDmaster-icu-rac` | **Himanshu** | `rac/icu-master-crud` | 25 | 16 | **41** | 20 RAC ICU sub-modules (BP Position, PR/RR Range, Ventilator Mode & Group, FiO2, PEEP, RT Feed, GCS, Sedation, Pupillary Reaction), multi-row Ctrl+Enter & Alt+S shortcuts. |
 | **DWC Clinic Masters** | **Baseline Module** | `CRUDmaster_dwc_baseline` | **Mrugank** | `dwc/baseline` | 50 | 21 | **71** | DWC Baseline clinical masters (Marital Status, Agni/Koshtha/Prakriti/Vikriti, Comorbidities, Medicine Generic/Brand), parent-child CRUD, status toggles, negative guards. |
 | **DWC Clinic Masters** | **Visit Module** | `CRUDmaster-dwc-visit` | **Himanshu** | `dwc/visit` | 16 | 10 | **26** | DWC Visit masters (Vital Signs, Wellness Score, Routine Adherence, Dietary Logs, Session Feedback), decoupled base page, blank/duplicate/cancel validations. |
 | **DWC Clinic Masters** | **On Examination Module** | `CRUDmaster_dwc_on_examination` | **Mrugank** | `dwc/onexam-master-crud` | 14 | 6 | **20** | 48 DWC On-Exam sub-modules (Vitals, Ashtavidha Pariksha, Clinical Groupings, Lymph Node/Palpation/Percussion), sorting & clinic isolation. |
-| **Total Repository** | **9 Modules** | **9 Sheets** | **Himanshu & Mrugank** | **All Merged to `main`** | **230** | **115** | **345** | **0 Collection Errors — 100% Dynamic Data-Driven Coverage** |
+| **Total Repository** | **10 Modules** | **10 Sheets** | **Himanshu & Mrugank** | **PRs Merged / Active** | **255** | **131** | **386** | **0 Collection Errors — 100% Dynamic Data-Driven Coverage** |
 
 ---
 
@@ -432,10 +448,10 @@ DEFAULT_PATIENT_NAME=
 
 ### 1. Full Suite & Verification
 ```powershell
-# Verify test discovery across all 345 tests without running browser
+# Verify test discovery across all 386 tests without running browser
 pytest --collect-only -q
 
-# Run all 345 tests in headless mode (default; positive suites run before negative suites)
+# Run all 386 tests in headless mode (default; positive suites run before negative suites)
 pytest
 
 # Run with visible Chromium browser
@@ -450,10 +466,10 @@ $env:DISABLE_AUTH_CACHE="1"; pytest
 # All Transaction Management tests (108 tests)
 pytest transaction_management/
 
-# All Master Management tests (237 tests)
+# All Master Management tests (278 tests)
 pytest master_management/
 
-# RAC Clinic Masters (120 tests)
+# RAC Clinic Masters (161 tests)
 pytest master_management/rac_clinic_masters/
 
 # DWC Clinic Masters (117 tests)
@@ -471,6 +487,7 @@ pytest transaction_management/visit_module/        # 42 tests
 pytest master_management/rac_clinic_masters/baseline_module/   # 73 tests
 pytest master_management/rac_clinic_masters/visit_module/      # 27 tests
 pytest master_management/rac_clinic_masters/onexam_module/     # 20 tests
+pytest master_management/rac_clinic_masters/icu_module/        # 41 tests
 
 # DWC Clinic Master Modules
 pytest master_management/dwc_clinic_masters/baseline_module/   # 71 tests
