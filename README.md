@@ -48,7 +48,7 @@ The framework enforces strict separation of concerns between **generic infrastru
 ```mermaid
 flowchart TD
     A["1. pytest Startup\nconftest.py + pytest.ini"] --> B["2. Env & Path Bootstrap\nshared_tools/utils/env_config.py (.env)"]
-    B --> C["3. Session Start Hook\nClear screenshots/ folder (pytest_sessionstart)"]
+    B --> C["3. Per-Module Screenshot Hygiene\nClear only collected modules' screenshots/\n(safe for parallel execution)"]
     C --> D["4. Execution Ordering Hook\nPositive Suites First -> Negative Suites Second\n(pytest_collection_modifyitems)"]
     D --> E["5. Dynamic Excel Data Loading\nshared_tools/data_loader/excel_reader.py\nRasayu_Test_Data.xlsx & Rasayu_Test_Cases.xlsx"]
     E --> F["6. Session SSO Pre-Auth\nLoginPage (/admin/ -> #grp-sso-trigger)\nCache .auth/session_storage_state.json (2h TTL)"]
@@ -63,8 +63,8 @@ flowchart TD
 1. **Path & Environment Bootstrapping ([`conftest.py`](./conftest.py), [`shared_tools/utils/env_config.py`](./shared_tools/utils/env_config.py))**:
    - Registers project root, `shared_tools/`, `test_data/`, `master_management/`, and `transaction_management/` on `sys.path`.
    - Loads `.env` into an immutable `EnvironmentConfig` singleton (`config`) validating required credentials (`ADMIN_USERNAME`, `ADMIN_PASSWORD`).
-2. **Pre-Run Screenshot Hygiene (`pytest_sessionstart` & [`screenshot_manager.py`](./shared_tools/utils/screenshot_manager.py))**:
-   - Automatically wipes and recreates `screenshots/` before every execution run (skipped during `--collect-only`).
+2. **Per-Module Screenshot Hygiene (`clear_module_screenshots_folders` & [`screenshot_manager.py`](./shared_tools/utils/screenshot_manager.py))**:
+   - Dynamically resolves `<module>/screenshots/` per test module (e.g., `icu_module/screenshots/`, `baseline_module/screenshots/`) and clears only the folders of modules collected in the current run — preventing screenshot mixing or overwriting during parallel module execution.
 3. **Positive-First Test Scheduling (`pytest_collection_modifyitems`)**:
    - Sorts all collected tests so **positive functional scenarios run before negative/boundary scenarios**, establishing clean baseline state upfront while keeping negative error assertions accurate.
 4. **Dynamic Excel Resolution ([`excel_reader.py`](./shared_tools/data_loader/excel_reader.py))**:
@@ -79,7 +79,7 @@ flowchart TD
 7. **Page Object Execution**:
    - All Page Objects inherit from [`BasePage`](./shared_tools/base/base_page.py) (`navigate_to`, `safe_click`, `safe_fill`, `safe_select`, `select_grappelli_autocomplete`, visibility checks) and leverage shared handlers in `shared_tools/popup/` (`ToastHandler`, `ModalDialogHandler`, `ConfirmationPopup`).
 8. **Evidence & Reporting (`pytest_runtest_makereport` & `pytest_terminal_summary`)**:
-   - Captures screenshots named by official Test Case ID (`screenshots/<TC-ID>.png`, capped at 100 files FIFO) on `PASS`, `FAIL`, and `SKIPPED`.
+   - Captures screenshots named by official Test Case ID (`<module>/screenshots/<TC-ID>.png`, capped at 100 files FIFO per module) on `PASS`, `FAIL`, and `SKIPPED`.
    - Emits `reports/pytest-report.html`, `reports/junit.xml`, and `reports/rasayu_clinical_report_*.html`, then opens the interactive summary popup locally (disabled cleanly in CI).
 
 ---
@@ -525,7 +525,7 @@ pytest -k "TC-CREATE-POS-ONEXAM-RAC-01"
   - `reports/pytest-report.html` — Self-contained `pytest-html` report.
   - `reports/rasayu_clinical_report_<timestamp>.html` — Branded Coreco HTML dashboard with pass/fail KPIs and failure traces.
   - `reports/junit.xml` — CI-compatible JUnit XML test report.
-  - `screenshots/<TC-ID>.png` — Automatic per-test screenshots (cleared on run start; 100-file FIFO ceiling).
+  - `**/screenshots/<TC-ID>.png` — Isolated per-module screenshots inside each module folder (`<module>/screenshots/`), safe for parallel runs (cleared per active module on run start; 100-file FIFO ceiling).
 
 ---
 

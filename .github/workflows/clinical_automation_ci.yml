@@ -80,9 +80,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Create Reports & Screenshots Directories
+      - name: Create Reports Directory
         run: |
-          mkdir -p reports screenshots
+          mkdir -p reports
 
       - name: Verify Python Syntax & Framework Imports
         run: |
@@ -123,7 +123,7 @@ jobs:
           name: rasayu-test-reports-${{ github.run_number }}
           path: |
             reports/
-            screenshots/
+            **/screenshots/
           retention-days: 30
 
       - name: Test Summary Markdown Notice

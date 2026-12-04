@@ -35,7 +35,8 @@ from shared_tools.reporter import PytestReporterPlugin  # noqa: E402
 from shared_tools.utils.screenshot_manager import (  # noqa: E402
     capture_test_screenshot,
     get_page_from_item,
-    clear_screenshots_folder,
+    get_module_screenshots_dir,
+    clear_module_screenshots_folders,
 )
 
 # Global session reporter plugin instance
@@ -75,23 +76,21 @@ def pytest_addoption(parser):
 
 def pytest_sessionstart(session):
     """
-    Session initialization hook: vanishes and cleans the screenshots folder
-    before running a new automation test suite (ignored during collect-only).
+    Session initialization hook.
+    Per-module screenshot folders are cleared after collection in pytest_collection_modifyitems
+    so parallel module runs never interfere with each other.
     """
-    if getattr(session.config.option, "collectonly", False):
-        return
-
-    screenshots_dir = ROOT_DIR / "screenshots"
-    clear_screenshots_folder(screenshots_dir)
+    return
 
 
 def pytest_collection_modifyitems(session, config, items):
     """
-    Orders test execution so that positive test suites run first,
-    followed by negative test suites.
-    Ensures happy-path baseline data setup and quick functional checks
-    execute upfront, followed by boundary/negative error validation.
+    1. Clears only the per-module screenshots/ folders belonging to the collected tests.
+    2. Orders test execution so that positive test suites run first, followed by negative suites.
     """
+    if not getattr(config.option, "collectonly", False) and items:
+        clear_module_screenshots_folders(items, fallback_root=ROOT_DIR)
+
     positive_items = []
     negative_items = []
 
@@ -306,7 +305,7 @@ def pytest_runtest_makereport(item: Any, call: Any) -> Generator[None, Any, None
         screenshot_path = None
         page_fixture = get_page_from_item(item)
         if page_fixture:
-            screenshots_dir = ROOT_DIR / "screenshots"
+            screenshots_dir = get_module_screenshots_dir(item, fallback_root=ROOT_DIR)
             screenshot_path = capture_test_screenshot(
                 item=item,
                 page=page_fixture,
