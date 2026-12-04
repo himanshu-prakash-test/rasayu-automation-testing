@@ -63,19 +63,14 @@ def clear_module_screenshots_folders(items: Any, fallback_root: Optional[Path] =
 
 def clear_screenshots_folder(directory: Path) -> None:
     """
-    Clears all existing screenshots from the directory before a new test run starts,
-    preserving '.gitkeep' so per-module screenshots folders stay intact in Git.
+    Vanishes/clears all existing screenshots from the directory before a new test run starts.
+    Recreates a fresh, clean directory.
     """
     try:
+        if directory.exists():
+            shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir(parents=True, exist_ok=True)
-        for item in directory.iterdir():
-            if item.name == ".gitkeep":
-                continue
-            if item.is_file() or item.is_symlink():
-                item.unlink(missing_ok=True)
-            elif item.is_dir():
-                shutil.rmtree(item, ignore_errors=True)
-        logger.info(f"Screenshots folder reset for new test run: {directory}")
+        logger.info(f"Screenshots folder vanished and reset for new test run: {directory}")
     except Exception as exc:
         logger.warning(f"Could not reset screenshots folder: {exc}")
 
