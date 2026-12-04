@@ -90,7 +90,7 @@ pipeline {
                         if (isUnix()) {
                             sh '''
                                 . .venv/bin/activate
-                                mkdir -p reports screenshots
+                                mkdir -p reports
                                 python -m compileall -q shared_tools master_management transaction_management conftest.py
                                 python -m pytest --collect-only -q
                             '''
@@ -98,7 +98,6 @@ pipeline {
                             bat '''
                                 call .venv\\Scripts\\activate.bat
                                 if not exist reports mkdir reports
-                                if not exist screenshots mkdir screenshots
                                 python -m compileall -q shared_tools master_management transaction_management conftest.py
                                 python -m pytest --collect-only -q
                             '''
@@ -141,7 +140,7 @@ pipeline {
     post {
         always {
             junit allowEmptyResults: true, testResults: 'reports/junit.xml'
-            archiveArtifacts artifacts: 'reports/**, screenshots/**', allowEmptyArchive: true, fingerprint: true
+            archiveArtifacts artifacts: 'reports/**, **/screenshots/**', allowEmptyArchive: true, fingerprint: true
         }
     }
 }

@@ -12,6 +12,55 @@ except ImportError:
 logger = get_logger("ScreenshotManager")
 
 
+def get_module_screenshots_dir(item: Any, fallback_root: Optional[Path] = None) -> Path:
+    """
+    Resolves the owning module's 'screenshots/' directory for a given pytest item
+    so concurrent/parallel module runs keep their screenshots completely isolated.
+
+    Example:
+      - .../master_management/rac_clinic_masters/icu_module/tests/... -> .../icu_module/screenshots
+      - .../transaction_management/baseline_module/tests/...         -> .../baseline_module/screenshots
+    """
+    root = fallback_root or Path.cwd()
+    raw_path = getattr(item, "path", None) or getattr(item, "fspath", None)
+    if not raw_path:
+        return root / "screenshots"
+
+    test_file = Path(str(raw_path)).resolve()
+    module_dir: Optional[Path] = None
+    for parent in test_file.parents:
+        if parent.name.endswith("_module"):
+            module_dir = parent
+            break
+        if parent.name == "tests" and parent.parent != root:
+            module_dir = parent.parent
+
+    if module_dir is not None:
+        return module_dir / "screenshots"
+    return root / "screenshots"
+
+
+def clear_module_screenshots_folders(items: Any, fallback_root: Optional[Path] = None) -> None:
+    """
+    Clears ONLY the 'screenshots/' directories belonging to modules collected in the
+    current pytest run. Safe for parallel execution across different modules.
+    """
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        return
+
+    dirs_to_clear = []
+    seen = set()
+    for item in items:
+        mod_dir = get_module_screenshots_dir(item, fallback_root=fallback_root)
+        key = str(mod_dir.resolve())
+        if key not in seen:
+            seen.add(key)
+            dirs_to_clear.append(mod_dir)
+
+    for target_dir in dirs_to_clear:
+        clear_screenshots_folder(target_dir)
+
+
 def clear_screenshots_folder(directory: Path) -> None:
     """
     Vanishes/clears all existing screenshots from the directory before a new test run starts.

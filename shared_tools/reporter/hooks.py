@@ -38,6 +38,8 @@ def _extract_module_name(nodeid: str) -> str:
     n = nodeid.lower()
     if "baseline" in n:
         return "Transaction - Baseline Visit"
+    if "icu" in n:
+        return "Master Management - RAC ICU"
     if "on_exam" in n or "onexam" in n:
         return "Transaction - On Exam"
     if "master" in n and "rac" in n:
