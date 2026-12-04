@@ -22,6 +22,7 @@ on:
           - 'master_management/rac_clinic_masters/baseline_module/tests'
           - 'master_management/rac_clinic_masters/visit_module/tests'
           - 'master_management/rac_clinic_masters/onexam_module/tests'
+          - 'master_management/rac_clinic_masters/icu_module/tests'
           - 'master_management/dwc_clinic_masters/baseline_module/tests'
           - 'master_management/dwc_clinic_masters/visit_module/tests'
           - 'master_management/dwc_clinic_masters/onexam_module/tests'
@@ -87,7 +88,7 @@ jobs:
         run: |
           python -m compileall -q shared_tools master_management transaction_management conftest.py
 
-      - name: Verify Excel Datasets & Pytest Test Collection (345 Tests)
+      - name: Verify Excel Datasets & Pytest Test Collection (386 Tests)
         if: github.event_name != 'workflow_dispatch'
         run: |
           python -m pytest --collect-only -q
