@@ -46,8 +46,9 @@ reports/
 test-results/
 playwright-report/
 blob-report/
-screenshots/
-**/screenshots/
+/screenshots/
+**/screenshots/*
+!**/screenshots/.gitignore
 videos/
 
 # Logs
