@@ -24,7 +24,7 @@ Automated End-to-End Playwright test suite for the **On Examination (OnExam)** t
 4. **CI/CD Compatibility**:
    - Headless execution by default (`--headless` or `HEADLESS=true`).
    - Session storage caching (`.auth/session_storage_state.json`).
-   - Automatic FIFO screenshot capture on test failure (`screenshots/`).
+   - Isolated per-module FIFO screenshot capture (`onexam_module/screenshots/`).
    - Custom standalone HTML (`reports/pytest-report.html`) and JUnit XML (`reports/junit.xml`) reporting.
    - Positive test cases run first, followed by negative validation suites.
 

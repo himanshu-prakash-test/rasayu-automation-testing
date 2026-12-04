@@ -18,7 +18,7 @@ Automated Playwright test suite for the **Baseline Visit CRF** transaction modul
 4. **CI/CD Compatibility**:
    - Headless execution by default (`HEADLESS=true`).
    - Session storage state re-use (`.auth/session_storage_state.json`).
-   - FIFO screenshot capture on test failure (`screenshots/`).
+   - Isolated per-module FIFO screenshot capture (`baseline_module/screenshots/`).
    - HTML (`reports/pytest-report.html`) and JUnit XML (`reports/junit.xml`) reporting.
    - Positive test suites execute first, followed by negative validation test suites.
 
