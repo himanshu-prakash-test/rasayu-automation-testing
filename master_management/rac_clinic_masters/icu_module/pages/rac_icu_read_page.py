@@ -71,7 +71,12 @@ class RacIcuReadPage(RacIcuBasePage):
         row_texts = "\n".join(r.inner_text() for r in rows)
         assert "Active" in row_texts or "Inactive" in row_texts, "Expected Active/Inactive badges in rows"
 
-        edit_icons = self.page.locator(".ant-table-tbody button:has(.anticon-edit), .ant-table-tbody [aria-label='edit']")
+        edit_icons = self.page.locator(
+            ".ant-table-tbody button.btn-action-edit, "
+            ".ant-table-tbody button[aria-label^='Edit'], "
+            ".ant-table-tbody button:has(.anticon-edit), "
+            ".ant-table-tbody [aria-label='edit']"
+        )
         del_icons = self.page.locator(".ant-table-tbody button:has(.anticon-delete), .ant-table-tbody [aria-label='delete']")
         assert edit_icons.count() > 0 and del_icons.count() > 0, "Expected Edit and Delete icons in Actions column"
         return True
