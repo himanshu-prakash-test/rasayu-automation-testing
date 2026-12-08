@@ -73,6 +73,7 @@ class RacIcuUpdatePage(RacIcuBasePage):
             parent_value=data["group_from"] or "active option",
             is_active=True,
         )
+        orig_group = self.last_selected_parent
         self.save_icu_modal()
         self.verify_modal_closed_and_toast()
 
@@ -82,10 +83,11 @@ class RacIcuUpdatePage(RacIcuBasePage):
             parent_value=target_group,
             is_active=True,
         )
+        updated_group = self.last_selected_parent
         self.save_icu_modal()
         self.verify_modal_closed_and_toast()
 
-        self.verify_row_details(record_name=target_mode, is_active=True)
+        self.verify_row_details(record_name=target_mode, parent_name=updated_group, is_active=True)
         return True
 
     def update_pr_and_rr_range_record(self, test_case_id: str) -> bool:
@@ -190,9 +192,12 @@ class RacIcuUpdatePage(RacIcuBasePage):
         )
         self.save_icu_modal(via_shortcut=True)
         self.verify_modal_closed_and_toast()
+        self.page.wait_for_timeout(500)
 
         after_count = self.get_table_total_count()
-        assert after_count == before_count, "Expected count unchanged on no-op edit save"
+        assert after_count == before_count, (
+            f"Expected count unchanged on no-op edit save (before={before_count}, after={after_count})"
+        )
         self.verify_row_details(record_name=rec_name)
         return True
 

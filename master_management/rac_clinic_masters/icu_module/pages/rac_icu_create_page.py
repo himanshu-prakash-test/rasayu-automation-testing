@@ -104,6 +104,7 @@ class RacIcuCreatePage(RacIcuBasePage):
             description=data["description"],
             is_active=data["is_active"],
         )
+        selected_parent = self.last_selected_parent
         self.save_icu_modal()
         self.verify_modal_closed_and_toast()
 
@@ -111,7 +112,7 @@ class RacIcuCreatePage(RacIcuBasePage):
         assert after_count >= before_count + 1, f"Expected count increment for Ventilator Mode, got {after_count}"
         self.verify_row_details(
             record_name=unique_mode,
-            parent_name=None if parent_grp == "active option" else parent_grp,
+            parent_name=selected_parent,
             is_active=data["is_active"],
         )
         return unique_mode

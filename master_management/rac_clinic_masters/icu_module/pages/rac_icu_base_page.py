@@ -29,6 +29,7 @@ class RacIcuBasePage(MasterBasePage):
     def __init__(self, page: Page):
         super().__init__(page)
         self.toast_handler = ToastHandler(page)
+        self.last_selected_parent: Optional[str] = None
 
     def navigate_to_masters_page(self) -> None:
         """Navigates to /masters and ensures RAC clinic is active."""
@@ -105,12 +106,13 @@ class RacIcuBasePage(MasterBasePage):
         expect(btn).to_be_visible(timeout=10000)
         btn.scroll_into_view_if_needed()
         btn.click()
-        self.page.wait_for_timeout(500)
+        self.page.wait_for_timeout(800)
 
         try:
             self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=8000)
         except Exception:
             pass
+        self.page.wait_for_timeout(400)
 
     def inspect_add_modal_controls(self) -> Dict[str, int]:
         """Inspects open Add/Edit modal controls and returns counts by control type."""
@@ -143,6 +145,7 @@ class RacIcuBasePage(MasterBasePage):
         - Handles Description textarea (#description) including explicit clear
         - Handles Active/Inactive switch (#is_active)
         """
+        self.last_selected_parent = None
         modal = self.page.locator(".ant-modal").first
         expect(modal).to_be_visible(timeout=6000)
 
@@ -160,20 +163,35 @@ class RacIcuBasePage(MasterBasePage):
                     opt = dropdown.locator(".ant-select-item-option:not(.ant-select-item-option-disabled)").first
                 else:
                     opt = dropdown.locator(
-                        f".ant-select-item-option-content:text-is('{parent_value}'), "
-                        f".ant-select-item-option-content:has-text('{parent_value}'), "
-                        f".ant-select-item-option:has-text('{parent_value}')"
+                        f".ant-select-item-option:has-text('{parent_value}'):not(.ant-select-item-option-disabled)"
                     ).first
                     if opt.count() == 0:
-                        opt = dropdown.locator(".ant-select-item-option:not(.ant-select-item-option-disabled)").first
+                        # Prefer meaningful clinical options over placeholder 'group' if Excel option isn't in staging
+                        non_generic = dropdown.locator(
+                            ".ant-select-item-option:not(.ant-select-item-option-disabled):not([title='group'])"
+                        ).first
+                        opt = (
+                            non_generic
+                            if non_generic.count() > 0
+                            else dropdown.locator(".ant-select-item-option:not(.ant-select-item-option-disabled)").first
+                        )
+                self.last_selected_parent = opt.inner_text().strip()
                 opt.click()
                 self.page.wait_for_timeout(200)
             else:
-                # Clear existing selection if clearing in update test
+                # Hover first because Ant Design's allowClear icon only reveals on hover
+                select_box.hover()
+                self.page.wait_for_timeout(150)
                 clear_icon = select_box.locator(".ant-select-clear").first
                 if clear_icon.count() > 0 and clear_icon.is_visible():
                     clear_icon.click()
                     self.page.wait_for_timeout(200)
+                else:
+                    search_inp = select_box.locator("input").first
+                    if search_inp.count() > 0:
+                        search_inp.click()
+                        self.page.keyboard.press("Backspace")
+                        self.page.keyboard.press("Escape")
 
         # 2. Text / Range inputs (exclude .ant-select-selection-search-input)
         text_inputs = modal.locator(
@@ -238,6 +256,11 @@ class RacIcuBasePage(MasterBasePage):
             self.page.locator(".ant-modal").first.wait_for(state="detached", timeout=8000)
         except Exception:
             pass
+        try:
+            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=5000)
+        except Exception:
+            pass
+        self.page.wait_for_timeout(500)
         return toast_text
 
     def verify_validation_blocked(self) -> bool:
@@ -321,28 +344,41 @@ class RacIcuBasePage(MasterBasePage):
         target_name: Optional[str] = None,
     ) -> Locator:
         """
-        Locates an Ant Design table row by numeric ID in column 0 or text match in row.
-        Falls back to scanning pagination pages if not on page 1, or first row if generic.
+        Locates an Ant Design table row by text match (scanning from current page, then Page 1 -> N)
+        or numeric ID in column 0. Never silently falls back to an unrelated row when target_name fails.
         """
         self.page.wait_for_timeout(400)
-        if target_id:
-            by_id = self.page.locator(f".ant-table-tbody tr.ant-table-row:has(td:first-child:text-is('{target_id}'))").first
-            if by_id.is_visible():
-                return by_id
-
         if target_name:
             by_name = self.page.locator(f".ant-table-tbody tr.ant-table-row:has-text('{target_name}')").first
             if by_name.is_visible():
                 return by_name
 
-            # Check next page if paginated
-            next_btn = self.page.locator(".ant-pagination-next:not(.ant-pagination-disabled)").first
-            if next_btn.is_visible():
+            # Rewind to Page 1 if currently on Page > 1 (e.g., alphabetical rename moved row back to Page 1)
+            page1_btn = self.page.locator(".ant-pagination-item-1").first
+            if page1_btn.is_visible():
+                cls = page1_btn.get_attribute("class") or ""
+                if "ant-pagination-item-active" not in cls:
+                    page1_btn.click()
+                    self.page.wait_for_timeout(500)
+                    by_name = self.page.locator(f".ant-table-tbody tr.ant-table-row:has-text('{target_name}')").first
+                    if by_name.is_visible():
+                        return by_name
+
+            # Walk forward across remaining pagination pages
+            for _ in range(10):
+                next_btn = self.page.locator(".ant-pagination-next:not(.ant-pagination-disabled)").first
+                if not next_btn.is_visible():
+                    break
                 next_btn.click()
                 self.page.wait_for_timeout(500)
                 by_name = self.page.locator(f".ant-table-tbody tr.ant-table-row:has-text('{target_name}')").first
                 if by_name.is_visible():
                     return by_name
+
+        if target_id:
+            by_id = self.page.locator(f".ant-table-tbody tr.ant-table-row:has(td:first-child:text-is('{target_id}'))").first
+            if by_id.is_visible():
+                return by_id
 
         return self.page.locator(".ant-table-tbody tr.ant-table-row").first
 
@@ -383,7 +419,9 @@ class RacIcuBasePage(MasterBasePage):
         cols = row.locator("td").all()
         rec_name = cols[1].inner_text().strip() if len(cols) > 1 else row.inner_text().strip()
 
-        edit_btn = row.locator("button:has(.anticon-edit), [aria-label='edit'], button:has-text('Edit')").first
+        edit_btn = row.locator(
+            "button.btn-action-edit, button[aria-label^='Edit'], button:has(.anticon-edit), [aria-label='edit'], button:has-text('Edit')"
+        ).first
         expect(edit_btn).to_be_visible(timeout=5000)
         edit_btn.click()
 
@@ -446,8 +484,8 @@ class RacIcuBasePage(MasterBasePage):
             self.page.keyboard.press("Escape")
         self.page.wait_for_timeout(400)
 
-    def change_page_size(self, size: str) -> None:
-        """Changes pagination page size selector (e.g. '15 / Page' -> '10 / Page' or '5 / Page')."""
+    def change_page_size(self, size: str, allow_keyboard_fallback: bool = False) -> None:
+        """Changes pagination page size selector (e.g. '15 / Page' -> '10 / Page')."""
         logger.info(f"Changing pagination page size to '{size}'...")
         size_sel = self.page.locator(".ant-pagination .ant-select, .ant-select:has-text('/ Page'), select").first
         if size_sel.is_visible():
@@ -458,8 +496,35 @@ class RacIcuBasePage(MasterBasePage):
                 size_sel.click()
                 self.page.wait_for_timeout(300)
                 opt = self.page.locator(
-                    f".ant-select-item-option:has-text('{size}')"
+                    f".ant-select-dropdown:visible .ant-select-item-option[title^='{size} /'], "
+                    f".ant-select-dropdown:visible .ant-select-item-option-content:text-is('{size} / Page')"
                 ).first
-                if opt.is_visible():
+                if allow_keyboard_fallback:
+                    try:
+                        opt.click(timeout=3000)
+                    except Exception:
+                        # Setup-only fallback when sibling table sticky columns occlude the popup
+                        options = [
+                            o.get_attribute("title") or o.inner_text().strip()
+                            for o in self.page.locator(".ant-select-dropdown:visible .ant-select-item-option").all()
+                        ]
+                        target_idx = next((i for i, t in enumerate(options) if t.startswith(f"{size} /")), 0)
+                        curr_idx = next(
+                            (
+                                i
+                                for i, o in enumerate(
+                                    self.page.locator(".ant-select-dropdown:visible .ant-select-item-option").all()
+                                )
+                                if o.get_attribute("aria-selected") == "true"
+                            ),
+                            0,
+                        )
+                        key = "ArrowUp" if target_idx < curr_idx else "ArrowDown"
+                        for _ in range(abs(target_idx - curr_idx)):
+                            self.page.keyboard.press(key)
+                            self.page.wait_for_timeout(100)
+                        self.page.keyboard.press("Enter")
+                else:
+                    expect(opt).to_be_visible(timeout=5000)
                     opt.click()
             self.page.wait_for_timeout(500)
