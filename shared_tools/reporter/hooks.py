@@ -34,10 +34,14 @@ def _extract_tc_id(item) -> str:
 
 
 def _extract_module_name(nodeid: str) -> str:
-    """Determine friendly module name from nodeid path across all 10 modules."""
+    """Determine friendly module name from nodeid path across all clinic modules."""
     n = nodeid.lower().replace("\\", "/")
     if "master_management" in n:
         clinic = "RAC" if "rac_clinic" in n else "DWC" if "dwc_clinic" in n else "Clinic"
+        if "biochemical" in n or "bio_img" in n:
+            return f"Master Management - {clinic} Biochemical & Imaging"
+        if "allother_remaining_module" in n:
+            return f"Master Management - {clinic} All Other Remaining"
         if "icu_module" in n or "icu" in n:
             return f"Master Management - {clinic} ICU"
         if "onexam_module" in n or "on_exam" in n:
