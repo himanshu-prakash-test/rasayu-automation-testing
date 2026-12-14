@@ -90,13 +90,59 @@ class MasterBasePage(BasePage):
         cat_btn.click()
         self.wait_for_spinners_to_settle(10000)
 
+    def locate_edit_action_in_row(self, row: Locator) -> Locator:
+        """Returns the semantic Edit action button scoped to a specific master table row."""
+        accessible = row.get_by_role("button", name=re.compile(r"^Edit\b", re.I))
+        if accessible.count() > 0:
+            return accessible
+        return row.locator(
+            "button.btn-action-edit, button[aria-label^='Edit' i], "
+            "button[title*='Edit' i], button:has(.anticon-edit), button:has([aria-label='edit'])"
+        )
+
+    def locate_delete_action_in_row(self, row: Locator) -> Locator:
+        """Returns the semantic Delete action button scoped to a specific master table row."""
+        accessible = row.get_by_role("button", name=re.compile(r"^Delete\b", re.I))
+        if accessible.count() > 0:
+            return accessible
+        return row.locator(
+            "button:has(.anticon-delete), button:has([aria-label='delete']), "
+            "button[aria-label^='Delete' i], button[title*='Delete' i]"
+        )
+
+    def get_active_modal(self) -> Locator:
+        """Returns the currently visible dialog/modal container."""
+        visible_dialog = self.page.locator("[role='dialog']:visible")
+        if visible_dialog.count() > 0:
+            return visible_dialog.last
+        return self.page.locator(".ant-modal:visible, .ant-drawer:visible, .ant-modal").first
+
+    def get_modal_submit_button(self, modal: Locator) -> Locator:
+        """Returns the primary modal submit button (Create, Update, or Save)."""
+        accessible = modal.get_by_role("button", name=re.compile(r"^(Create|Update|Save)$", re.I))
+        if accessible.count() > 0:
+            return accessible
+        return modal.locator(
+            "button:has-text('Create'), button:has-text('Update'), button:has-text('Save'), button[type='submit']"
+        )
+
+    def get_modal_cancel_button(self, modal: Locator) -> Locator:
+        """Returns the modal Cancel button."""
+        accessible = modal.get_by_role("button", name=re.compile(r"^Cancel$", re.I))
+        if accessible.count() > 0:
+            return accessible
+        return modal.locator("button:has-text('Cancel')")
+
     def click_add_record(self) -> None:
-        """Clicks the 'Add Record' button to trigger the creation modal."""
+        """Clicks the 'Add Record' button and waits for the Add dialog to render."""
         logger.info("Clicking 'Add Record' button...")
-        add_btn = self.page.locator("button:has-text('Add Record')").first
+        add_btn = self.page.get_by_role("button", name=re.compile(r"^Add\b|Add Record", re.I)).or_(
+            self.page.locator("button.btn-add, button:has-text('Add Record')")
+        ).first
         expect(add_btn).to_be_visible(timeout=10000)
         add_btn.click()
-        expect(self.page.locator(".ant-modal").first).to_be_visible(timeout=8000)
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=8000)
 
     def fill_master_form(
         self,
@@ -215,12 +261,15 @@ class MasterBasePage(BasePage):
                 switch_loc.click()
 
     def save_master_record(self) -> None:
-        """Clicks Create in the modal and waits for response."""
-        logger.info("Submitting master creation form in modal...")
-        modal = self.page.locator(".ant-modal").first
-        create_btn = modal.locator("button:has-text('Create'), button:has-text('Save'), button[type='submit']").first
+        """Clicks the modal primary action button (Create/Update/Save) and waits for settling."""
+        logger.info("Submitting master form in modal...")
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=5000)
+        create_btn = self.get_modal_submit_button(modal)
+        expect(create_btn).to_have_count(1)
+        expect(create_btn).to_be_visible(timeout=5000)
         create_btn.click()
-        self.page.wait_for_timeout(1200)
+        self.wait_for_spinners_to_settle(10000)
 
     def save_via_shortcut(self, shortcut: str = "Alt+s") -> None:
         """Saves record using keyboard shortcut (e.g. Alt + S)."""
@@ -250,25 +299,24 @@ class MasterBasePage(BasePage):
         """)
         self.page.wait_for_timeout(1000)
 
-        # 3. Fallback: if modal is still open, click save button so record saves cleanly
-        create_btn = modal.locator(
-            "button:has-text('Save'), button:has-text('Update'), button:has-text('Create'), button[type='submit']"
-        ).first
+        # 3. Fallback: if modal is still open, click submit button so record saves cleanly
+        modal = self.get_active_modal()
+        create_btn = self.get_modal_submit_button(modal).first
         if modal.is_visible() and create_btn.is_visible():
             logger.info("Modal still open after shortcut dispatch; clicking save button fallback...")
             create_btn.click()
-            self.page.wait_for_timeout(1200)
+            self.wait_for_spinners_to_settle(10000)
 
     def save_with_rapid_double_click(self) -> None:
-        """Rapidly double-clicks the Save button to test debouncing/anti-duplicate protection."""
+        """Rapidly double-clicks the primary save button to test debouncing/anti-duplicate protection."""
         logger.info("Rapidly double-clicking save button...")
-        modal = self.page.locator(".ant-modal").first
-        create_btn = modal.locator(
-            "button:has-text('Save'), button:has-text('Update'), button:has-text('Create'), button[type='submit']"
-        ).first
-        expect(create_btn).to_be_visible()
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=5000)
+        create_btn = self.get_modal_submit_button(modal)
+        expect(create_btn).to_have_count(1)
+        expect(create_btn).to_be_visible(timeout=5000)
         create_btn.click(click_count=2, delay=100)
-        self.page.wait_for_timeout(1500)
+        self.wait_for_spinners_to_settle(10000)
 
     def verify_save_success(self, record_name: Optional[str] = None) -> bool:
         """Verifies success toast or handles duplicate record gracefully."""
@@ -321,15 +369,17 @@ class MasterBasePage(BasePage):
         return True
 
     def cancel_modal(self) -> None:
-        """Cancels and closes the modal without saving."""
+        """Cancels and closes the active modal without saving."""
         logger.info("Closing modal via Cancel / Esc...")
-        modal = self.page.locator(".ant-modal").first
+        modal = self.get_active_modal()
         if modal.is_visible():
-            cancel_btn = modal.locator("button:has-text('Cancel')").first
+            cancel_btn = self.get_modal_cancel_button(modal).first
             if cancel_btn.is_visible():
                 cancel_btn.click()
             else:
-                close_btn = modal.locator("button.ant-modal-close").first
+                close_btn = modal.get_by_role("button", name=re.compile(r"^Close$", re.I)).or_(
+                    modal.locator("button.ant-modal-close")
+                ).first
                 if close_btn.is_visible():
                     close_btn.click()
                 else:

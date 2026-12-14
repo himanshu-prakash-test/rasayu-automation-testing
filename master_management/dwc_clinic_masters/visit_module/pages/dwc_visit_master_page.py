@@ -130,15 +130,24 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         self.select_visit_master(master_name)
         self.click_add_record()
 
-        save_btn = self.page.locator(".ant-modal button:has-text('Save'), .ant-modal button[type='submit']").first
-        save_btn.click()
-        self.page.wait_for_timeout(400)
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=8000)
+        title_loc = modal.locator(".ant-modal-title, h1, h2, h3, h4").first
+        expect(title_loc).to_be_visible(timeout=5000)
+        title_text = title_loc.inner_text().strip()
+        assert any(tok in title_text.lower() for tok in ("add", "create", "new")), (
+            f"Expected Add/Create modal title, got '{title_text}'"
+        )
 
-        err = self.page.locator(".ant-form-item-explain-error, .ant-form-item-has-error, .toast-error").first
+        submit_btn = self.get_modal_submit_button(modal)
+        expect(submit_btn).to_have_count(1)
+        expect(submit_btn).to_be_visible(timeout=5000)
+        submit_btn.click()
+
+        err = modal.locator(".ant-form-item-explain-error, .ant-form-item-has-error, .toast-error").first
         expect(err).to_be_visible(timeout=5000)
 
-        self.page.keyboard.press("Escape")
-        self.page.wait_for_timeout(300)
+        self.cancel_modal()
 
     def verify_create_negative_duplicate(self, test_case_id: str) -> None:
         """TC-DWC-VIS-CREATE-NEG-02: Rejects duplicate Name on creation."""
@@ -192,21 +201,18 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         # 1. Cancel discard check
         self.click_add_record()
         self.fill_master_form(name=cancel_name)
-        cancel_btn = self.page.locator(".ant-modal button:has-text('Cancel')").first
-        if cancel_btn.is_visible():
-            cancel_btn.click()
-        else:
-            self.page.keyboard.press("Escape")
-        self.page.wait_for_timeout(400)
+        self.cancel_modal()
 
         assert self.page.locator(f"tr.ant-table-row:has-text('{cancel_name}')").count() == 0
 
         # 2. Double-click idempotency check
         self.click_add_record()
         self.fill_master_form(name=double_name)
-        save_btn = self.page.locator(".ant-modal button:has-text('Save'), .ant-modal button[type='submit']").first
+        modal = self.get_active_modal()
+        save_btn = self.get_modal_submit_button(modal)
+        expect(save_btn).to_have_count(1)
         save_btn.dblclick()
-        self.page.wait_for_timeout(1000)
+        self.wait_for_spinners_to_settle(10000)
 
         matches = self.page.locator(f"tr.ant-table-row:has-text('{double_name}')").count()
         assert matches <= 1, f"Double click created {matches} duplicate records."
@@ -352,6 +358,32 @@ class DwcVisitMasterPage(DwcMasterBasePage):
     # UPDATE OPERATIONS
     # ==========================================
 
+    def _open_edit_modal_for_target(self, target: str) -> Tuple[Locator, Locator, str]:
+        """Selects target row, clicks unique semantic Edit button, and verifies modal title & prefilled name."""
+        row = self.locate_visit_row(target)
+        expect(row).to_be_visible(timeout=8000)
+        row_name = row.locator("td").nth(1).inner_text().strip() if row.locator("td").count() > 1 else ""
+
+        edit_btn = self.locate_edit_action_in_row(row)
+        expect(edit_btn).to_have_count(1)
+        expect(edit_btn).to_be_visible(timeout=8000)
+        edit_btn.click()
+
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=8000)
+        title_loc = modal.locator(".ant-modal-title, h1, h2, h3, h4").first
+        expect(title_loc).to_be_visible(timeout=5000)
+        title_text = title_loc.inner_text().strip()
+        assert "edit" in title_text.lower(), f"Expected Edit modal title, got '{title_text}'"
+
+        name_input = modal.locator("input#name, input[type='text'], input.ant-input").first
+        expect(name_input).to_be_visible(timeout=5000)
+        if row_name and row_name != "—":
+            assert row_name in name_input.input_value() or name_input.input_value().strip() != "", (
+                f"Expected Edit modal pre-filled with '{row_name}', found '{name_input.input_value()}'"
+            )
+        return row, modal, row_name
+
     def update_visit_name_and_description(self, test_case_id: str) -> None:
         """TC-DWC-VIS-UPD-POS-01: Edit Name and Description on existing record."""
         master_name = get_visit_master_name(test_case_id)
@@ -362,10 +394,7 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Updating on '{master_name}': '{target}' → '{new_name}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit'], a:has(.anticon-edit)").first
-        expect(edit_btn).to_be_visible(timeout=5000)
-        edit_btn.click()
+        self._open_edit_modal_for_target(target)
 
         self.fill_master_form(name=new_name, description=new_desc)
         self.save_master_record()
@@ -380,11 +409,9 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Toggling Status on '{master_name}': Target='{target}', Toggles={toggles}")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        _, modal, _ = self._open_edit_modal_for_target(target)
 
-        switch_btn = self.page.locator(".ant-modal button[role='switch'], .ant-modal .ant-switch").first
+        switch_btn = modal.locator("button[role='switch'], .ant-switch").first
         if switch_btn.is_visible():
             switch_btn.click()
 
@@ -399,11 +426,9 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Clearing Description on '{master_name}': Target='{target}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        _, modal, _ = self._open_edit_modal_for_target(target)
 
-        desc_input = self.page.locator(".ant-modal textarea, .ant-modal input#description").first
+        desc_input = modal.locator("textarea, input#description").first
         if desc_input.is_visible():
             desc_input.fill("")
 
@@ -420,11 +445,9 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Update via shortcut on '{master_name}': Target='{target}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        _, modal, _ = self._open_edit_modal_for_target(target)
 
-        desc_input = self.page.locator(".ant-modal textarea, .ant-modal input#description").first
+        desc_input = modal.locator("textarea, input#description").first
         if desc_input.is_visible():
             desc_input.fill(new_desc or "Updated via Alt+S")
 
@@ -439,21 +462,19 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Negative update validation: Blank name on '{target}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        _, modal, _ = self._open_edit_modal_for_target(target)
 
-        name_input = self.page.locator(".ant-modal input[type='text'], .ant-modal input#name").first
+        name_input = modal.locator("input#name, input[type='text']").first
         name_input.fill("")
 
-        save_btn = self.page.locator(".ant-modal button:has-text('Save'), .ant-modal button[type='submit']").first
+        save_btn = self.get_modal_submit_button(modal)
+        expect(save_btn).to_have_count(1)
         save_btn.click()
-        self.page.wait_for_timeout(400)
 
-        err = self.page.locator(".ant-form-item-explain-error, .ant-form-item-has-error").first
+        err = modal.locator(".ant-form-item-explain-error, .ant-form-item-has-error").first
         expect(err).to_be_visible(timeout=5000)
 
-        self.page.keyboard.press("Escape")
+        self.cancel_modal()
 
     def verify_update_negative_duplicate_name(self, test_case_id: str) -> None:
         """TC-DWC-VIS-UPD-NEG-02: Rejects renaming to an existing duplicate Name."""
@@ -464,18 +485,15 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Negative update: Renaming '{target}' to duplicate '{duplicate_name}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        _, modal, _ = self._open_edit_modal_for_target(target)
 
-        name_input = self.page.locator(".ant-modal input[type='text'], .ant-modal input#name").first
+        name_input = modal.locator("input#name, input[type='text']").first
         name_input.fill(duplicate_name)
 
         self.save_master_record()
-        self.page.wait_for_timeout(500)
 
-        expect(self.page.locator(".ant-modal").first).to_be_visible()
-        self.page.keyboard.press("Escape")
+        expect(modal).to_be_visible(timeout=5000)
+        self.cancel_modal()
 
     def verify_update_negative_cancel_discard(self, test_case_id: str) -> None:
         """TC-DWC-VIS-UPD-NEG-03: Discards unsaved edits when Cancel is clicked."""
@@ -485,21 +503,20 @@ class DwcVisitMasterPage(DwcMasterBasePage):
         logger.info(f"[{test_case_id}] Negative update: Cancel discard on '{target}'")
 
         self.select_visit_master(master_name)
-        row = self.locate_visit_row(target)
-        edit_btn = row.locator("button:has(.anticon-edit), button[title*='Edit']").first
-        edit_btn.click()
+        row, modal, row_name_before = self._open_edit_modal_for_target(target)
 
-        name_input = self.page.locator(".ant-modal input[type='text'], .ant-modal input#name").first
+        name_input = modal.locator("input#name, input[type='text']").first
         name_input.fill("Temporary Discard Edit")
 
-        cancel_btn = self.page.locator(".ant-modal button:has-text('Cancel')").first
-        if cancel_btn.is_visible():
-            cancel_btn.click()
-        else:
-            self.page.keyboard.press("Escape")
+        self.cancel_modal()
 
-        self.page.wait_for_timeout(400)
-        expect(row).to_be_visible()
+        refreshed_row = self.locate_visit_row(target)
+        expect(refreshed_row).to_be_visible(timeout=8000)
+        assert "Temporary Discard Edit" not in refreshed_row.inner_text(), "Unsaved edit persisted after Cancel!"
+        if row_name_before and row_name_before != "—":
+            assert row_name_before in refreshed_row.inner_text(), (
+                f"Expected original record '{row_name_before}' to remain intact after Cancel."
+            )
 
     # ==========================================
     # DELETE OPERATIONS
@@ -615,14 +632,20 @@ class DwcVisitMasterPage(DwcMasterBasePage):
     # ==========================================
 
     def locate_visit_row(self, target_identifier: str) -> Locator:
-        """Locates table row by text name or ID, falling back to first visible row."""
-        self.page.wait_for_timeout(300)
-        if target_identifier:
-            row = self.page.locator(f"tr.ant-table-row:has-text('{target_identifier}')").first
-            if row.is_visible():
-                return row
+        """Locates table row by exact numeric ID (e.g. 'ID: 1', 'ID 1') or text match."""
         rows = self.page.locator("tr.ant-table-row")
         expect(rows.first).to_be_visible(timeout=8000)
+        clean_tgt = (target_identifier or "").strip()
+        if clean_tgt:
+            id_match = re.search(r"ID\s*[:#]?\s*(\d+)", clean_tgt, re.I)
+            if id_match:
+                rec_id = id_match.group(1)
+                row_by_id = self.page.locator(f"tr.ant-table-row:has(td:first-child:text-is('{rec_id}'))")
+                if row_by_id.count() > 0:
+                    return row_by_id.first
+            row_by_name = self.page.locator(f"tr.ant-table-row:has-text('{clean_tgt}')")
+            if row_by_name.count() > 0:
+                return row_by_name.first
         return rows.first
 
     def confirm_deletion_modal(self) -> None:

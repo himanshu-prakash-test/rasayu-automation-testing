@@ -109,7 +109,8 @@ jobs:
       - name: Install Playwright Chromium & System Dependencies
         if: >-
           github.event_name == 'workflow_dispatch' ||
-          (env.ADMIN_USERNAME != 'CI_CHECK' && env.ADMIN_PASSWORD != 'CI_CHECK')
+          ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+           env.ADMIN_USERNAME != 'CI_CHECK' && env.ADMIN_PASSWORD != 'CI_CHECK')
         run: |
           python -m playwright install --with-deps chromium
 
@@ -117,6 +118,7 @@ jobs:
         id: smoke_gate
         if: >-
           github.event_name != 'workflow_dispatch' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
           env.ADMIN_USERNAME != 'CI_CHECK' &&
           env.ADMIN_PASSWORD != 'CI_CHECK'
         run: |
@@ -126,11 +128,12 @@ jobs:
       - name: Execute Live Playwright Automation Suite
         id: run_tests
         if: github.event_name == 'workflow_dispatch'
+        env:
+          TARGET_INPUT: ${{ github.event.inputs.test_target || 'transaction_management/baseline_module/tests' }}
+          BROWSER_ENGINE: ${{ github.event.inputs.browser || 'chromium' }}
+          MARKER_EXPR: ${{ github.event.inputs.marker }}
         run: |
-          TARGET="${{ github.event.inputs.test_target || 'transaction_management/baseline_module/tests' }}"
-          BROWSER_ENGINE="${{ github.event.inputs.browser || 'chromium' }}"
-          MARKER_EXPR="${{ github.event.inputs.marker }}"
-
+          TARGET="$TARGET_INPUT"
           if [ "$TARGET" = "all" ]; then
             TARGET="transaction_management master_management"
           elif [ "$TARGET" = "smoke" ]; then
@@ -160,15 +163,24 @@ jobs:
 
       - name: Test Summary Markdown Notice
         if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          INPUT_BROWSER: ${{ github.event.inputs.browser || env.BROWSER }}
+          INPUT_TARGET: ${{ github.event.inputs.test_target }}
+          RUN_OUTCOME: ${{ steps.run_tests.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke_gate.outcome }}
         run: |
-          echo "### 🧪 Rasayu Clinical Automation CI Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Event:** \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Browser:** \`${{ github.event.inputs.browser || env.BROWSER }}\`" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "- **Target:** \`${{ github.event.inputs.test_target }}\`" >> $GITHUB_STEP_SUMMARY
-            echo "- **E2E Status:** \`${{ steps.run_tests.outcome }}\`" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "- **Collected Clinical Tests:** \`${COLLECTED_COUNT:-N/A}\`" >> $GITHUB_STEP_SUMMARY
-            echo "- **Smoke Gate:** \`${{ steps.smoke_gate.outcome }}\` (runs \`-m 'smoke and read'\` only when staging secrets are configured; never runs destructive CRUD automatically)" >> $GITHUB_STEP_SUMMARY
-          fi
+          {
+            echo "### 🧪 Rasayu Clinical Automation CI Summary"
+            echo "- **Event:** \`${EVENT_NAME}\`"
+            echo "- **Commit:** \`${COMMIT_SHA}\`"
+            echo "- **Browser:** \`${INPUT_BROWSER}\`"
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "- **Target:** \`${INPUT_TARGET}\`"
+              echo "- **E2E Status:** \`${RUN_OUTCOME}\`"
+            else
+              echo "- **Collected Clinical Tests:** \`${COLLECTED_COUNT:-N/A}\`"
+              echo "- **Smoke Gate:** \`${SMOKE_OUTCOME}\` (runs \`-m 'smoke and read'\` only when staging secrets are configured and PR is not from an untrusted fork; never runs destructive CRUD automatically)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
