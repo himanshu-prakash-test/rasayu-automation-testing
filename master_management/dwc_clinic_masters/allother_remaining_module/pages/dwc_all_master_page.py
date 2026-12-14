@@ -21,11 +21,11 @@ from typing import List, Optional
 from playwright.sync_api import Locator, Page, expect
 
 try:
-    from .dwc_master_base_page import DwcMasterBasePage
-except ImportError:
-    from master_management.dwc_clinic_masters.allother_remaining_module.pages.dwc_master_base_page import (
+    from master_management.dwc_clinic_masters.baseline_module.pages.dwc_master_base_page import (
         DwcMasterBasePage,
     )
+except ImportError:
+    from ...baseline_module.pages.dwc_master_base_page import DwcMasterBasePage
 
 try:
     from transaction_management.visit_module.pages.form_executor import FormExecutor

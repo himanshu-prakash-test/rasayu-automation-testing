@@ -74,7 +74,7 @@ flowchart TD
    - Logs in once per session via [`LoginPage`](./shared_tools/auth/login_page.py): opens Django Grappelli `/admin/`, authenticates, triggers the `#grp-sso-trigger` SSO token exchange into the main React clinical portal (`MAIN_APP_URL`), and stores `.auth/session_storage_state.json` (valid for 2 hours; can be disabled with `DISABLE_AUTH_CACHE=1`).
    - Subsequent tests hydrate their isolated `BrowserContext` directly from storage state in `< 1s`, with automatic full re-login fallback if a token expires.
 6. **Clinic Switching & Dynamic Patient Filtering**:
-   - **Master Management** ([`master_management/conftest.py`](./master_management/conftest.py)): Provides `rac_clinic_switcher` and `dwc_clinic_switcher` fixtures before executing master CRUD operations.
+   - **Master Management**: Each module's `tests/conftest.py` activates the target clinic (`RAC` or `DWC`) on the `/masters` workspace via shared base page helpers before executing master CRUD operations.
    - **Transaction Management**: Uses [`patient_search.py`](./transaction_management/baseline_module/pages/patient_search.py) and list filters to dynamically locate **active editable patients** (automatically skipping deceased / view-only patient records).
 7. **Page Object Execution**:
    - All Page Objects inherit from [`BasePage`](./shared_tools/base/base_page.py) (`navigate_to`, `safe_click`, `safe_fill`, `safe_select`, `select_grappelli_autocomplete`, visibility checks) and leverage shared handlers in `shared_tools/popup/` (`ToastHandler`, `ModalDialogHandler`, `ConfirmationPopup`).
@@ -171,7 +171,6 @@ rasayu-automation-testing/
 │
 ├── transaction_management/                       # Patient Clinical Transaction Modules (108 Tests)
 │   ├── __init__.py
-│   ├── conftest.py                               # patient_directory fixture routing authenticated users to /patients
 │   │
 │   ├── baseline_module/                          # Baseline Visit CRF CRUD (35 Tests — Himanshu)
 │   │   ├── __init__.py
@@ -264,11 +263,9 @@ rasayu-automation-testing/
 │
 ├── master_management/                            # Master Data Configuration Modules (278 Tests)
 │   ├── __init__.py
-│   ├── conftest.py                               # rac_clinic_switcher & dwc_clinic_switcher fixtures
 │   │
 │   ├── rac_clinic_masters/                       # Rasayu Ayurved Clinic (RAC) Masters (161 Tests)
 │   │   ├── __init__.py
-│   │   ├── conftest.py                           # RAC clinic navigation & authenticated setup
 │   │   │
 │   │   ├── icu_module/                           # RAC ICU Masters CRUD (41 Tests — Himanshu)
 │   │   │   ├── __init__.py
@@ -293,8 +290,7 @@ rasayu-automation-testing/
 │   │   │   │   ├── master_create_page.py
 │   │   │   │   ├── master_read_page.py
 │   │   │   │   ├── master_update_page.py
-│   │   │   │   ├── master_delete_page.py
-│   │   │   │   └── rac_baseline_master_page.py   # Facade combining all RAC Baseline master operations
+│   │   │   │   └── master_delete_page.py
 │   │   │   └── tests/                            # create/, read/, update/, delete/ (*_pos.py & *_neg.py)
 │   │   │
 │   │   ├── visit_module/                         # RAC Visit Masters CRUD (27 Tests — Himanshu)
@@ -321,7 +317,6 @@ rasayu-automation-testing/
 │   └── dwc_clinic_masters/                       # Doctor Wellness Clinic (DWC) Masters (117 Tests)
 │       ├── __init__.py
 │       ├── README.md
-│       ├── conftest.py                           # DWC clinic navigation & authenticated setup
 │       │
 │       ├── baseline_module/                      # DWC Baseline Masters CRUD (71 Tests — Mrugank)
 │       │   ├── __init__.py
@@ -342,8 +337,7 @@ rasayu-automation-testing/
 │       │   ├── dwc_visit_data.py                 # Reads 'CRUDmaster-dwc-visit'
 │       │   ├── pages/
 │       │   │   ├── __init__.py
-│       │   │   ├── dwc_master_base_page.py       # Decoupled base page for DWC Visit masters
-│       │   │   └── dwc_visit_master_page.py
+│       │   │   └── dwc_visit_master_page.py      # Inherits shared DwcMasterBasePage from baseline_module
 │       │   └── tests/                            # create/, read/, update/, delete/ (*_pos.py & *_neg.py)
 │       │
 │       └── onexam_module/                        # DWC On Examination Masters CRUD (20 Tests — Mrugank)
