@@ -14,6 +14,6 @@ Automated Playwright + Pytest suite covering all **40 Test Cases** (**22 Positiv
 
 ## Running Tests
 ```bash
-pytest master_management/rac_clinic_masters/procedure_cert_module/tests --headless
+pytest master_management/rac_clinic_masters/procedure_cert_diet_module/tests --headless
 pytest -m "rac and proc_cert_diet and positive" --headless
 ```

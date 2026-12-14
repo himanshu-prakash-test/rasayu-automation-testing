@@ -18,16 +18,16 @@ for _p in [str(_ROOT_DIR), str(_MM_DIR), str(_RAC_DIR), str(_PCD_DIR)]:
         sys.path.insert(0, _p)
 
 try:
-    from master_management.rac_clinic_masters.procedure_cert_module.pages.rac_proc_cert_diet_create_page import (
+    from master_management.rac_clinic_masters.procedure_cert_diet_module.pages.rac_proc_cert_diet_create_page import (
         RacProcCertDietCreatePage,
     )
-    from master_management.rac_clinic_masters.procedure_cert_module.pages.rac_proc_cert_diet_read_page import (
+    from master_management.rac_clinic_masters.procedure_cert_diet_module.pages.rac_proc_cert_diet_read_page import (
         RacProcCertDietReadPage,
     )
-    from master_management.rac_clinic_masters.procedure_cert_module.pages.rac_proc_cert_diet_update_page import (
+    from master_management.rac_clinic_masters.procedure_cert_diet_module.pages.rac_proc_cert_diet_update_page import (
         RacProcCertDietUpdatePage,
     )
-    from master_management.rac_clinic_masters.procedure_cert_module.pages.rac_proc_cert_diet_delete_page import (
+    from master_management.rac_clinic_masters.procedure_cert_diet_module.pages.rac_proc_cert_diet_delete_page import (
         RacProcCertDietDeletePage,
     )
 except ImportError:
