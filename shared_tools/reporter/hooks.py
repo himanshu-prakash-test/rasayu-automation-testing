@@ -42,6 +42,8 @@ def _extract_module_name(nodeid: str) -> str:
             return f"Master Management - {clinic} Biochemical & Imaging"
         if "procedure_cert" in n or "proc_cert_diet" in n:
             return f"Master Management - {clinic} Procedure, Certificates & Diet"
+        if "ayurvedic_case-closure" in n or "ayu_cc_ques" in n:
+            return f"Master Management - {clinic} Ayurvedic, Case Closure & Questionnaires"
         if "allother_remaining_module" in n:
             return f"Master Management - {clinic} All Other Remaining"
         if "icu_module" in n or "icu" in n:
