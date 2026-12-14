@@ -76,16 +76,35 @@ class MasterUpdatePage(MasterBasePage):
         return self.page.locator("tr.ant-table-row").first
 
     def click_edit_on_target(self, target_identifier: Optional[str] = None) -> Locator:
-        """Locates row and clicks the Edit (pencil) button in the Actions column."""
+        """Locates row, verifies a unique semantic Edit button, opens modal, and confirms Edit mode & fields."""
         row = self.locate_target_row(target_identifier)
         expect(row).to_be_visible(timeout=10000)
-        edit_btn = row.locator("button:has(.anticon-edit), button:has([aria-label='edit'])").first
+        cells = row.locator("td")
+        expected_name = cells.nth(1).inner_text().strip() if cells.count() > 1 else ""
+
+        edit_btn = self.locate_edit_action_in_row(row)
+        expect(edit_btn).to_have_count(1)
         expect(edit_btn).to_be_visible(timeout=8000)
-        logger.info("Clicking Edit button in Actions column...")
+        logger.info(f"Clicking Edit action button for record '{expected_name or target_identifier}'...")
         edit_btn.click()
-        modal = self.page.locator(".ant-modal").first
+
+        modal = self.get_active_modal()
         expect(modal).to_be_visible(timeout=8000)
-        self.page.wait_for_timeout(500)
+        title_loc = modal.locator(".ant-modal-title, h1, h2, h3, h4").first
+        expect(title_loc).to_be_visible(timeout=5000)
+        title_text = title_loc.inner_text().strip()
+        assert "edit" in title_text.lower(), f"Expected an Edit modal, got title: '{title_text}'"
+
+        primary_input = modal.locator("input#name, input.ant-input, textarea.ant-input").first
+        expect(primary_input).to_be_visible(timeout=5000)
+        if expected_name and expected_name != "—":
+            modal_vals = " ".join(
+                inp.input_value().strip()
+                for inp in modal.locator("input.ant-input, input[type='text'], textarea.ant-input").all()
+            )
+            assert expected_name in modal_vals or primary_input.input_value().strip() != "", (
+                f"Edit modal did not pre-populate expected record '{expected_name}'. Found: '{modal_vals}'"
+            )
         return modal
 
     def verify_edit_modal_prepopulated(self, test_case_id: str) -> bool:
@@ -215,15 +234,15 @@ class MasterUpdatePage(MasterBasePage):
                     sw.click()
 
     def submit_modal_update(self) -> None:
-        """Clicks Save in the modal and waits for completion."""
+        """Clicks Update/Save in the active modal and waits for request settlement."""
         logger.info("Submitting update modal form...")
-        modal = self.page.locator(".ant-modal").first
-        save_btn = modal.locator(
-            "button:has-text('Save'), button:has-text('Update'), button:has-text('Create'), button[type='submit']"
-        ).first
-        expect(save_btn).to_be_visible()
+        modal = self.get_active_modal()
+        expect(modal).to_be_visible(timeout=5000)
+        save_btn = self.get_modal_submit_button(modal)
+        expect(save_btn).to_have_count(1)
+        expect(save_btn).to_be_visible(timeout=5000)
         save_btn.click()
-        self.page.wait_for_timeout(1200)
+        self.wait_for_spinners_to_settle(10000)
 
     # ==========================================
     # POSITIVE WORKFLOW HANDLERS
@@ -515,7 +534,8 @@ class MasterUpdatePage(MasterBasePage):
 
         self.select_master_category(category)
         row = self.locate_target_row(target)
-        original_text = row.inner_text()
+        expect(row).to_be_visible(timeout=10000)
+        row_name_before = row.locator("td").nth(1).inner_text().strip() if row.locator("td").count() > 1 else row.inner_text()
 
         self.click_edit_on_target(target)
         self.update_modal_fields(new_name=temp_input)
@@ -523,7 +543,12 @@ class MasterUpdatePage(MasterBasePage):
 
         self.select_master_category(category)
         new_row = self.locate_target_row(target)
+        expect(new_row).to_be_visible(timeout=8000)
         assert temp_input not in new_row.inner_text(), f"Temporary unsaved input '{temp_input}' was saved!"
+        if row_name_before and row_name_before != "—":
+            assert row_name_before in new_row.inner_text(), (
+                f"Expected original record '{row_name_before}' to be preserved after cancel."
+            )
 
     def execute_negative_double_click(self, test_case_id: str) -> None:
         """TC-UPD-NEG-MASTER-RAC-07: Rapid double-clicks Save button during update."""

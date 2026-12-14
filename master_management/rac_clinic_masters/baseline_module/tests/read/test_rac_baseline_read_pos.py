@@ -28,6 +28,7 @@ def read_page(authenticated_page: Page) -> MasterReadPage:
 class TestRacBaselineReadPos:
     """Master Management test suite for RAC Clinic Read Baseline (Positive Cases)."""
 
+    @pytest.mark.smoke
     def test_tc_rac_base_read_pos_01_verify_accordions_and_badge_counts(self, read_page: MasterReadPage):
         """TC-RAC-BASE-READ-POS-01: Verify all 3 sub-module accordions expand/collapse and badge counts match."""
         read_page.verify_accordions_and_counts("TC-RAC-BASE-READ-POS-01")

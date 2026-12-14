@@ -3,9 +3,10 @@
 Automated CRUD test suites and page objects for **Doctor Wellness Clinic (DWC)** Master Management on the Rasayu Clinical Portal.
 
 ## Architecture & Submodules
-- **`baseline_module/`**: Covers Disease at Baseline Master CRUD operations dynamically loaded from `master_dwc_createbaseline`, `master_dwc_updatebaseline`, and `master_dwc_deletebaseline`.
-- **`visit_module/`**: Covers Visit Masters CRUD operations dynamically loaded from `CRUDmaster-dwc-visit`.
-- **`OnExam_module/`**: On Examination Masters (scaffolded for future additions).
+- **`baseline_module/`**: Covers Disease at Baseline Master CRUD operations (`CRUDmaster_dwc_baseline` — 71 collected tests).
+- **`visit_module/`**: Covers Visit Masters CRUD operations (`CRUDmaster-dwc-visit` — 26 collected tests).
+- **`onexam_module/`**: Covers DWC On Examination Masters CRUD operations (`CRUDmaster_dwc_on_examination` — 20 collected tests).
+- **`allother_remaining_module/`**: Covers all remaining DWC master accordions (`CRUDmaster_dwc_all` — 43 collected tests).
 
 ## Running Tests
 Run all DWC master tests:

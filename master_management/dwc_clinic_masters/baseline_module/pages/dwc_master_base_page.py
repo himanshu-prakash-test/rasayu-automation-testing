@@ -44,11 +44,11 @@ class DwcMasterBasePage(MasterBasePage):
             else:
                 self.page.goto(masters_url, wait_until="domcontentloaded")
 
-        self.page.wait_for_timeout(1000)
-        try:
-            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=15000)
-        except Exception:
-            pass
+        self.page.locator("button.mm-category-heading, button.master-clinic-picker-btn").first.wait_for(
+            state="visible",
+            timeout=15000,
+        )
+        self.wait_for_spinners_to_settle(15000)
 
         # Ensure DWC clinic toggle is active
         dwc_btn = self.page.locator(
@@ -60,17 +60,16 @@ class DwcMasterBasePage(MasterBasePage):
             if "active" not in classes and pressed != "true":
                 logger.info("Activating DWC clinic picker button...")
                 dwc_btn.click()
-                self.page.wait_for_timeout(600)
-                try:
-                    self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=10000)
-                except Exception:
-                    pass
+                self.wait_for_spinners_to_settle(10000)
 
         # Clear any leftover search filter in sidebar masters search
         clear_search_btn = self.page.locator("button[aria-label='Clear search'], button:has-text('Clear search')").first
         if clear_search_btn.is_visible():
             clear_search_btn.click()
-            self.page.wait_for_timeout(300)
+            try:
+                expect(clear_search_btn).to_be_hidden(timeout=3000)
+            except Exception:
+                pass
 
         # Expand groups
         self.expand_all_category_groups()
@@ -91,9 +90,13 @@ class DwcMasterBasePage(MasterBasePage):
             if search_masters.is_visible():
                 logger.info(f"Filtering sidebar search for: '{category_name}'")
                 search_masters.fill("")
-                self.page.wait_for_timeout(200)
                 search_masters.fill(category_name)
-                self.page.wait_for_timeout(600)
+                try:
+                    self.page.locator(
+                        f"button.mm-category-item-btn[title='{category_name}'], button.mm-category-item-btn:has-text('{category_name}')"
+                    ).first.wait_for(state="visible", timeout=3000)
+                except Exception:
+                    pass
 
             # Ensure headings are expanded
             self.expand_all_category_groups()
@@ -117,11 +120,7 @@ class DwcMasterBasePage(MasterBasePage):
                 logger.error(f"Category '{category_name}' not found. Visible items: {visible_items}")
                 raise
 
-        self.page.wait_for_timeout(800)
-        try:
-            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=10000)
-        except Exception:
-            pass
+        self.wait_for_spinners_to_settle(10000)
 
     def fill_master_form(
         self,
@@ -191,23 +190,30 @@ class DwcMasterBasePage(MasterBasePage):
 
                 logger.info(f"Selecting parent dropdown option: '{parent}'...")
                 sel.click()
-                self.page.wait_for_timeout(500)
+                dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+                try:
+                    dropdown.wait_for(state="visible", timeout=5000)
+                except Exception:
+                    pass
 
                 if parent:
                     clean_parent = re.sub(r"\(Parent:\s*([^)]+)\)", r"\1", parent).strip()
                     clean_parent = re.sub(r"\s*\([^)]*\)", "", clean_parent).strip()
-                    opt = self.page.locator(f".ant-select-item-option-content:has-text('{clean_parent}')").first
+                    opt = dropdown.locator(f".ant-select-item-option-content:has-text('{clean_parent}')").first
                     if opt.is_visible():
                         opt.click()
                     else:
-                        first_opt = self.page.locator(".ant-select-item-option-content").first
+                        first_opt = dropdown.locator(".ant-select-item-option-content").first
                         if first_opt.is_visible():
                             first_opt.click()
                 else:
-                    first_opt = self.page.locator(".ant-select-item-option-content").first
+                    first_opt = dropdown.locator(".ant-select-item-option-content").first
                     if first_opt.is_visible():
                         first_opt.click()
-                self.page.wait_for_timeout(300)
+                try:
+                    expect(dropdown).to_be_hidden(timeout=2000)
+                except Exception:
+                    pass
 
         # 3. Handle description / criteria
         if description and "(leave blank)" not in str(description).lower() and description not in ('""', "''"):
@@ -257,6 +263,9 @@ class DwcMasterBasePage(MasterBasePage):
                 close_btn = modal.locator("button.ant-modal-close, button:has-text('Cancel')").first
                 if close_btn.is_visible():
                     close_btn.click()
-                    self.page.wait_for_timeout(500)
+                    try:
+                        expect(modal).not_to_be_visible(timeout=5000)
+                    except Exception:
+                        pass
 
         return True

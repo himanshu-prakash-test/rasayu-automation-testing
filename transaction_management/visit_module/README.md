@@ -1,4 +1,4 @@
-# Clinical Visits Module (Full CRUD Coverage: 32 Tests across 26 Excel Test Cases)
+# Clinical Visits Module (Full CRUD Coverage: 42 Collected Tests)
 Comprehensive end-to-end automation suite for Patient Clinical Visits and Intervisits in the Rasayu Electronic Medical Records (EMR) system.
 Strictly adheres to the reference architecture established by `transaction_management/baseline_module`, implementing Page Object Model (POM), zero hardcoding, dynamic synchronization via `FormExecutor`, and strict role-based access control (RBAC).
 
@@ -36,22 +36,22 @@ transaction_management/visit_module/
 │   ├── intervisit_page.py                     # Intervisit form locators & controls
 │   ├── visit_common_page.py                   # Patient workspace, Clinical Ribbon, table & audit
 │   └── visit_form_page.py                     # Clinical Visit form, repeater rows & actions
-└── tests/                                     # Test Suites (32 Tests across 26 Excel Test IDs)
+└── tests/                                     # Test Suites (42 Collected Tests: 27 Positive + 15 Negative)
     ├── __init__.py
     ├── conftest.py                            # Module fixtures & runner configuration
-    ├── create/                                # CREATE Operations (12 Tests: 6 Pos + 6 Neg)
+    ├── create/                                # CREATE Operations (15 Tests: 9 Pos + 6 Neg)
     │   ├── __init__.py
-    │   ├── test_visit_create_pos.py           # POS-01 to POS-06: Visit, Intervisit, Repeaters, Shortcuts
-    │   └── test_visit_create_neg.py           # NEG-01 to NEG-06: Mandatory, Future dates, Durations, API 500
-    ├── read/                                  # READ Operations (8 Tests: 5 Pos + 3 Neg)
+    │   ├── test_visit_create_pos.py           # Visit & Intervisit Positive Create tests
+    │   └── test_visit_create_neg.py           # Visit Negative Create tests
+    ├── read/                                  # READ Operations (11 Tests: 9 Pos + 2 Neg)
     │   ├── __init__.py
-    │   ├── test_visit_read_pos.py             # POS-01 to POS-05: Ribbon, Badges, Table columns, Masters, Audit
-    │   └── test_visit_read_neg.py             # NEG-01 to NEG-03: Empty states, Unsaved guards, RBAC / Isolation
-    ├── update/                                # UPDATE Operations (6 Tests: 3 Pos + 3 Neg)
+    │   ├── test_visit_read_pos.py             # Visit Positive Read tests
+    │   └── test_visit_read_neg.py             # Visit Negative Read tests
+    ├── update/                                # UPDATE Operations (11 Tests: 6 Pos + 5 Neg)
     │   ├── __init__.py
-    │   ├── test_visit_upd_pos.py              # POS-01 to POS-03: Full edit, Cascading resets, Intervisit edit
-    │   └── test_visit_upd_neg.py              # NEG-01 to NEG-03: Mandatory clears, Cancel/Discard, API 500
-    └── delete/                                # DELETE Operations (6 Tests: 3 Pos + 3 Neg)
+    │   ├── test_visit_upd_pos.py              # Visit Positive Update tests
+    │   └── test_visit_upd_neg.py              # Visit Negative Update tests
+    └── delete/                                # DELETE Operations (5 Tests: 3 Pos + 2 Neg)
         ├── __init__.py
         ├── test_visit_del_pos.py              # POS-01 to POS-03: Repeater row removal, Immutability guards
         └── test_visit_del_neg.py              # NEG-01 to NEG-03: Revert/Esc, Referential integrity, RBAC DELETE
@@ -63,16 +63,16 @@ transaction_management/visit_module/
 
 ### Individual Operation Test Suites
 ```bash
-# CREATE Suite (12 Tests: 6 Positive + 6 Negative)
+# CREATE Suite (15 Tests: 9 Positive + 6 Negative)
 CI=1 pytest transaction_management/visit_module/tests/create/ -v
 
-# READ Suite (8 Tests: 5 Positive + 3 Negative)
+# READ Suite (11 Tests: 9 Positive + 2 Negative)
 CI=1 pytest transaction_management/visit_module/tests/read/ -v
 
-# UPDATE Suite (6 Tests: 3 Positive + 3 Negative)
+# UPDATE Suite (11 Tests: 6 Positive + 5 Negative)
 CI=1 pytest transaction_management/visit_module/tests/update/ -v
 
-# DELETE Suite (6 Tests: 3 Positive + 3 Negative)
+# DELETE Suite (5 Tests: 3 Positive + 2 Negative)
 CI=1 pytest transaction_management/visit_module/tests/delete/ -v
 ```
 

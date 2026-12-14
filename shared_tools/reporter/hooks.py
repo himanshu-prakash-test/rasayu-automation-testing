@@ -3,13 +3,19 @@ Pytest integration hooks and helpers for Playwright HTML Reporter.
 Connects pytest test lifecycle events to the HTML reporting engine.
 """
 
+import json
 import os
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .html_reporter import PlaywrightHTMLReporter
 from .models import TestCaseResult
+
+try:
+    from shared_tools.utils.env_config import is_sensitive_key, redact_sensitive_text
+except ImportError:
+    from utils.env_config import is_sensitive_key, redact_sensitive_text
 
 
 def _extract_tc_id(item) -> str:
@@ -69,8 +75,9 @@ def _extract_module_name(nodeid: str) -> str:
 
 
 def _clean_failure_details(report) -> tuple[str, str]:
-    """Extract clean error message and formatted stacktrace."""
-    if not report.failed or not report.longrepr:
+    """Extract clean error message and formatted stacktrace for failures and reruns."""
+    is_failure_or_rerun = bool(getattr(report, "failed", False)) or getattr(report, "outcome", "") == "rerun"
+    if not is_failure_or_rerun or not getattr(report, "longrepr", None):
         return "", ""
 
     longrepr_str = str(report.longrepr)
@@ -87,17 +94,18 @@ def _clean_failure_details(report) -> tuple[str, str]:
             error_msg = line[2:].strip()
             break
 
-    return error_msg, longrepr_str
+    return redact_sensitive_text(error_msg), redact_sensitive_text(longrepr_str)
 
 
 class PytestReporterPlugin:
     """
-    Manages session-level test collection and HTML report generation.
+    Manages session-level test collection, FlakeGuard retry-attempt capture, and HTML/telemetry generation.
     """
 
     def __init__(self, suite_title: str = "Rasayu Clinical Portal Automation"):
         self.reporter = PlaywrightHTMLReporter(suite_title=suite_title)
-        self.recorded_nodeids = set()
+        self.recorded_events: set[Tuple[str, int, str]] = set()
+        self.attempt_events: Dict[str, List[Dict[str, Any]]] = {}
 
     def record_test(
         self,
@@ -111,15 +119,41 @@ class PytestReporterPlugin:
         description: Optional[str] = None,
         parameters: Optional[Dict[str, Any]] = None,
         stdout: Optional[str] = None,
+        attempt: Optional[int] = None,
     ):
-        """Record a test execution from a pytest hook."""
-        if report.nodeid in self.recorded_nodeids:
+        """
+        Records each execution attempt (including initial RERUN failures followed by retries)
+        for HTML reporting and downstream FlakeGuard AI integration.
+        """
+        attempt_num = attempt if attempt is not None else (getattr(report, "rerun", 0) + 1)
+        when_phase = getattr(report, "when", "call")
+        event_key = (report.nodeid, attempt_num, when_phase)
+        if event_key in self.recorded_events:
             return
-        self.recorded_nodeids.add(report.nodeid)
+        self.recorded_events.add(event_key)
 
         tc_id = _extract_tc_id(item)
         module_name = _extract_module_name(report.nodeid)
         error_msg, stacktrace = _clean_failure_details(report)
+        dur = duration if duration is not None else getattr(report, "duration", 0.0)
+
+        attempt_record: Dict[str, Any] = {
+            "attempt": attempt_num,
+            "when": when_phase,
+            "status": status.upper(),
+            "duration": round(float(dur or 0.0), 3),
+            "error_message": error_msg,
+            "stacktrace": stacktrace,
+            "screenshot_path": screenshot_path,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        attempts_for_node = self.attempt_events.setdefault(report.nodeid, [])
+        attempts_for_node.append(attempt_record)
+
+        # Intermediate RERUN attempts are retained in attempt_events for FlakeGuard / retry remarks;
+        # avoid double-counting intermediate attempts in final PASS/FAIL totals if a retry follows.
+        if status.upper() == "RERUN":
+            return
 
         # Extract markers
         markers = [
@@ -131,27 +165,37 @@ class PytestReporterPlugin:
         if not description:
             description = item.obj.__doc__.strip() if getattr(item, "obj", None) and item.obj.__doc__ else ""
 
-        # Extract parameters if not provided
+        # Extract parameters if not provided (redacting secrets/tokens)
         if parameters is None and hasattr(item, "callspec"):
             parameters = {}
             for k, v in item.callspec.params.items():
                 if isinstance(v, dict):
                     for subk, subv in v.items():
                         if subv is not None and str(subv).strip() != "":
-                            parameters[str(subk)] = str(subv)
+                            val_str = str(subv)
+                            parameters[str(subk)] = "***REDACTED***" if is_sensitive_key(str(subk)) else redact_sensitive_text(val_str)
                 else:
-                    parameters[str(k)] = str(v)
+                    val_str = str(v)
+                    parameters[str(k)] = "***REDACTED***" if is_sensitive_key(str(k)) else redact_sensitive_text(val_str)
 
-        # Extract captured stdout / logs if not provided
+        # Extract captured stdout / logs if not provided (redacting sensitive strings)
         if stdout is None and hasattr(report, "sections"):
             sec_lines = []
             for sec_name, sec_content in report.sections:
                 if sec_content and sec_content.strip():
-                    sec_lines.append(f"[{sec_name}]\n{sec_content.strip()}")
+                    sec_lines.append(f"[{sec_name}]\n{redact_sensitive_text(sec_content.strip())}")
             stdout = "\n\n".join(sec_lines) if sec_lines else ""
 
-        # Test duration
-        dur = duration if duration is not None else getattr(report, "duration", 0.0)
+        prior_failures = [a for a in attempts_for_node[:-1] if a["status"] in ("RERUN", "FAIL")]
+        if prior_failures and status.upper() == "PASS":
+            first_err = prior_failures[0].get("error_message") or "Initial failure before retry"
+            retry_note = f"FLAKY PASS on attempt #{attempt_num} (recovered after {len(prior_failures)} failed attempt(s): {first_err})"
+            remarks = f"{remarks}; {retry_note}".strip("; ") if remarks else retry_note
+            retry_trace = "\n\n".join(
+                f"[Attempt #{a['attempt']} {a['status']}] {a['error_message']}\n{a['stacktrace']}".strip()
+                for a in prior_failures
+            )
+            stdout = f"{stdout}\n\n[Retry Attempt History]\n{retry_trace}".strip() if stdout else f"[Retry Attempt History]\n{retry_trace}"
 
         result = TestCaseResult(
             nodeid=report.nodeid,
@@ -169,11 +213,52 @@ class PytestReporterPlugin:
             markers=markers,
             parameters=parameters or {},
             stdout=stdout or "",
+            attempt=attempt_num,
+            retry_history=list(attempts_for_node),
         )
+        # Replace any earlier entry for same nodeid (e.g. call failure followed by teardown error preserves latest state cleanly)
+        self.reporter.results = [r for r in self.reporter.results if r.nodeid != report.nodeid]
         self.reporter.add_result(result)
 
+    def build_flakeguard_telemetry(self) -> Dict[str, Any]:
+        """Builds structured FlakeGuard AI JSON telemetry capturing every test and retry attempt."""
+        tests_payload = []
+        flaky_count = 0
+        for nodeid, attempts in self.attempt_events.items():
+            final_attempt = attempts[-1]
+            had_rerun = any(a["status"] == "RERUN" for a in attempts)
+            is_flaky = had_rerun and final_attempt["status"] == "PASS"
+            if is_flaky:
+                flaky_count += 1
+            tests_payload.append({
+                "nodeid": nodeid,
+                "final_status": final_attempt["status"],
+                "flaky": is_flaky,
+                "total_attempts": len(attempts),
+                "retry_count": max(0, len(attempts) - 1),
+                "attempts": attempts,
+            })
+        return {
+            "suite_title": self.reporter.suite_title,
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "total_tests": len(tests_payload),
+            "flaky_tests": flaky_count,
+            "tests": tests_payload,
+        }
+
+    def write_flakeguard_telemetry(self, output_dir: Optional[str] = None) -> str:
+        """Writes structured FlakeGuard telemetry JSON alongside HTML/JUnit reports."""
+        target_dir = output_dir or self.reporter.output_dir
+        os.makedirs(target_dir, exist_ok=True)
+        out_path = os.path.join(target_dir, "flakeguard_telemetry.json")
+        payload = self.build_flakeguard_telemetry()
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        return out_path
+
     def finalize_report(self, filename_prefix: Optional[str] = None) -> str:
-        """Generate report on session finish and print status."""
+        """Generate HTML report + FlakeGuard telemetry on session finish and print status."""
+        self.write_flakeguard_telemetry()
         report_path = self.reporter.generate_report(filename_prefix=filename_prefix)
         try:
             print(f"\n{'=' * 65}")

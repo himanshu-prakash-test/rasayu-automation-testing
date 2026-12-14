@@ -14,6 +14,7 @@ on:
         type: choice
         options:
           - 'all'
+          - 'smoke'
           - 'transaction_management'
           - 'transaction_management/baseline_module/tests'
           - 'transaction_management/onexam_module/tests'
@@ -31,19 +32,17 @@ on:
           - 'master_management/dwc_clinic_masters/onexam_module/tests'
           - 'master_management/dwc_clinic_masters/allother_remaining_module/tests'
       marker:
-        description: 'Optional pytest marker expression (e.g. ayu_cc_ques, proc_cert_diet, bio_img, icu, baseline, onexam, visit, rac, dwc, positive, negative)'
+        description: 'Optional pytest marker expression (e.g. smoke, ayu_cc_ques, proc_cert_diet, bio_img, icu, baseline, onexam, visit, rac, dwc, positive, negative)'
         required: false
         default: ''
         type: string
       browser:
-        description: 'Browser engine to run'
+        description: 'Supported browser engine'
         required: false
         default: 'chromium'
         type: choice
         options:
           - 'chromium'
-          - 'firefox'
-          - 'webkit'
 
 permissions:
   contents: read
@@ -59,6 +58,7 @@ jobs:
     env:
       CI: 'true'
       HEADLESS: 'true'
+      BROWSER: 'chromium'
       BASE_URL: ${{ secrets.BASE_URL || 'http://54.169.232.62/admin/' }}
       MAIN_APP_URL: ${{ secrets.MAIN_APP_URL || 'https://rasayu-stg.corecotechnologies.com/' }}
       ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME || 'CI_CHECK' }}
@@ -68,6 +68,8 @@ jobs:
       VIEWPORT_WIDTH: '1920'
       VIEWPORT_HEIGHT: '1080'
       AUTO_OPEN_REPORT: 'false'
+      IGNORE_HTTPS_ERRORS: ${{ vars.IGNORE_HTTPS_ERRORS || 'false' }}
+      CHROMIUM_NO_SANDBOX: ${{ vars.CHROMIUM_NO_SANDBOX || 'false' }}
 
     steps:
       - name: Checkout Codebase
@@ -92,33 +94,62 @@ jobs:
         run: |
           python -m compileall -q shared_tools master_management transaction_management conftest.py
 
-      - name: Verify Excel Datasets & Pytest Test Collection (535 Tests)
+      - name: Run Offline Framework Security & Config Tests
+        run: |
+          python -m pytest shared_tools/tests -v --strict-markers -o addopts=""
+
+      - name: Verify Excel Datasets & Strict Pytest Collection
         if: github.event_name != 'workflow_dispatch'
         run: |
-          python -m pytest --collect-only -q
+          COUNT=$(python -m pytest --collect-only -q --strict-markers -o addopts="" | grep -c "::" || true)
+          echo "Collected clinical E2E tests: $COUNT"
+          test "$COUNT" -gt 0
+          echo "COLLECTED_COUNT=$COUNT" >> "$GITHUB_ENV"
 
-      - name: Install Playwright Browsers & System Dependencies
-        if: github.event_name == 'workflow_dispatch'
+      - name: Install Playwright Chromium & System Dependencies
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+           env.ADMIN_USERNAME != 'CI_CHECK' && env.ADMIN_PASSWORD != 'CI_CHECK')
         run: |
-          python -m playwright install --with-deps ${{ github.event.inputs.browser || 'chromium' }}
+          python -m playwright install --with-deps chromium
+
+      - name: Execute Non-Destructive Read-Only Smoke Gate
+        id: smoke_gate
+        if: >-
+          github.event_name != 'workflow_dispatch' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          env.ADMIN_USERNAME != 'CI_CHECK' &&
+          env.ADMIN_PASSWORD != 'CI_CHECK'
+        run: |
+          echo "Running read-only smoke gate: python -m pytest -m \"smoke and read\" --headless --browser chromium"
+          python -m pytest -m "smoke and read" --headless --browser chromium
 
       - name: Execute Live Playwright Automation Suite
         id: run_tests
         if: github.event_name == 'workflow_dispatch'
+        env:
+          TARGET_INPUT: ${{ github.event.inputs.test_target || 'transaction_management/baseline_module/tests' }}
+          BROWSER_ENGINE: ${{ github.event.inputs.browser || 'chromium' }}
+          MARKER_EXPR: ${{ github.event.inputs.marker }}
         run: |
-          TARGET="${{ github.event.inputs.test_target || 'transaction_management/baseline_module/tests' }}"
+          TARGET="$TARGET_INPUT"
           if [ "$TARGET" = "all" ]; then
             TARGET="transaction_management master_management"
+          elif [ "$TARGET" = "smoke" ]; then
+            TARGET="transaction_management master_management"
+            if [ -z "$MARKER_EXPR" ]; then
+              MARKER_EXPR="smoke and read"
+            fi
           fi
 
-          MARKER_ARG=""
-          if [ -n "${{ github.event.inputs.marker }}" ]; then
-            MARKER_ARG="-m ${{ github.event.inputs.marker }}"
+          if [ -n "$MARKER_EXPR" ]; then
+            echo "Running command: python -m pytest $TARGET -m \"$MARKER_EXPR\" --headless --browser $BROWSER_ENGINE"
+            python -m pytest $TARGET -m "$MARKER_EXPR" --headless --browser "$BROWSER_ENGINE"
+          else
+            echo "Running command: python -m pytest $TARGET --headless --browser $BROWSER_ENGINE"
+            python -m pytest $TARGET --headless --browser "$BROWSER_ENGINE"
           fi
-
-          echo "Running command: python -m pytest $TARGET $MARKER_ARG --headless"
-          python -m pytest $TARGET $MARKER_ARG --headless
-        continue-on-error: true
 
       - name: Publish Test Report Artifacts (HTML & JUnit XML)
         uses: actions/upload-artifact@v4
@@ -132,19 +163,24 @@ jobs:
 
       - name: Test Summary Markdown Notice
         if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          INPUT_BROWSER: ${{ github.event.inputs.browser || env.BROWSER }}
+          INPUT_TARGET: ${{ github.event.inputs.test_target }}
+          RUN_OUTCOME: ${{ steps.run_tests.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke_gate.outcome }}
         run: |
-          echo "### 🧪 Rasayu Clinical Automation CI Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Event:** \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "- **Target:** \`${{ github.event.inputs.test_target }}\`" >> $GITHUB_STEP_SUMMARY
-            echo "- **E2E Status:** \`${{ steps.run_tests.outcome }}\`" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "- **CI Gate:** Syntax compilation & Excel/pytest collection verified." >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Fail Job if Live E2E Tests Failed
-        if: github.event_name == 'workflow_dispatch' && steps.run_tests.outcome != 'success'
-        run: |
-          echo "Automated test cases failed or had errors. See reports and artifacts for details."
-          exit 1
+          {
+            echo "### 🧪 Rasayu Clinical Automation CI Summary"
+            echo "- **Event:** \`${EVENT_NAME}\`"
+            echo "- **Commit:** \`${COMMIT_SHA}\`"
+            echo "- **Browser:** \`${INPUT_BROWSER}\`"
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "- **Target:** \`${INPUT_TARGET}\`"
+              echo "- **E2E Status:** \`${RUN_OUTCOME}\`"
+            else
+              echo "- **Collected Clinical Tests:** \`${COLLECTED_COUNT:-N/A}\`"
+              echo "- **Smoke Gate:** \`${SMOKE_OUTCOME}\` (runs \`-m 'smoke and read'\` only when staging secrets are configured and PR is not from an untrusted fork; never runs destructive CRUD automatically)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

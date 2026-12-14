@@ -66,11 +66,11 @@ class FormExecutor:
             # Fallback: type in search input and press Enter
             try:
                 select_el.fill(option_text)
-                self.page.wait_for_timeout(200)
                 filtered_opt = dropdown.locator(f".ant-select-item-option:has-text('{option_text}')").first
-                if filtered_opt.is_visible():
+                try:
+                    filtered_opt.wait_for(state="visible", timeout=2000)
                     filtered_opt.click()
-                else:
+                except Exception:
                     select_el.press("Enter")
             except Exception:
                 select_el.press("Enter")

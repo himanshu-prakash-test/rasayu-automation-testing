@@ -15,10 +15,10 @@ Follows the exact folder structure, POM architecture, coding standards, and exec
   - `dwc_delete_page.py`: Encapsulates all DELETE operations, delete confirmation dialogs, active/inactive deletion, child cascade dependency checks, referential integrity blocks, cancel aborts, and RBAC enforcement.
 - **`tests/`**:
   - `conftest.py`: Fixtures initializing authenticated sessions and injecting `master_create_page`, `read_page`, `update_page`, and `delete_page`.
-  - `tests/create/`: 21 test cases (13 Positive: `TC-CREATE-POS-MASTER-DWC-01` to `13`, 8 Negative: `TC-CREATE-NEG-MASTER-DWC-01` to `08`).
-  - `tests/read/`: 17 test cases (11 Positive: `TC-READ-POS-MASTER-DWC-01` to `11`, 6 Negative: `TC-READ-NEG-MASTER-DWC-01` to `06`).
-  - `tests/update/`: 23 test cases (15 Positive: `TC-UPD-POS-MASTER-DWC-01` to `15`, 8 Negative: `TC-UPD-NEG-MASTER-DWC-01` to `08`).
-  - `tests/delete/`: 17 test cases (11 Positive: `TC-DEL-POS-MASTER-DWC-01` to `11`, 6 Negative: `TC-DEL-NEG-MASTER-DWC-01` to `06`).
+  - `tests/create/`: 19 test cases (`13` Positive, `6` Negative via pytest markers)
+  - `tests/read/`: 15 test cases (`11` Positive, `4` Negative)
+  - `tests/update/`: 21 test cases (`15` Positive, `6` Negative)
+  - `tests/delete/`: 16 test cases (`11` Positive, `5` Negative)
 
 ---
 
@@ -30,29 +30,25 @@ Follows the exact folder structure, POM architecture, coding standards, and exec
 
 ## Execution Commands
 ```bash
-# Run entire CRUD integrated test suite (78 test cases)
+# Run entire CRUD integrated test suite (71 collected tests: 50 Positive, 21 Negative)
 pytest master_management/dwc_clinic_masters/baseline_module/tests/ -v --headless
 
-# Run READ suite (17 test cases)
+# Run READ suite (15 collected tests)
 pytest master_management/dwc_clinic_masters/baseline_module/tests/read/ -v --headless
 
-# Run UPDATE suite (23 test cases)
+# Run UPDATE suite (21 collected tests)
 pytest master_management/dwc_clinic_masters/baseline_module/tests/update/ -v --headless
 
-# Run DELETE suite (17 test cases)
+# Run DELETE suite (16 collected tests)
 pytest master_management/dwc_clinic_masters/baseline_module/tests/delete/ -v --headless
 
-# Run CREATE suite (21 test cases)
+# Run CREATE suite (19 collected tests)
 pytest master_management/dwc_clinic_masters/baseline_module/tests/create/ -v --headless
 ```
 
 ---
 
-## Execution Summary & Findings
-- **Total Test Cases**: 78
-- **Individual Operation Pass Rates**:
-  - **CREATE**: 17 PASSED, 4 FAILED (Application Defects: `Prakriti`, `Koshtha`, `Occupation`, `Family History` missing in DWC sidebar)
-  - **READ**: 17 PASSED, 0 FAILED (100% Pass Rate)
-  - **UPDATE**: 17 PASSED, 6 FAILED (Application Defects: Missing categories in DWC sidebar)
-  - **DELETE**: 13 PASSED, 4 FAILED (Application Defects: Missing categories in DWC sidebar)
-- **Defect Analysis**: All functional failures across CREATE, UPDATE, and DELETE are attributed to the application defect where specific baseline master categories are missing in the DWC clinic view on staging. The framework correctly asserts their absence and logs detailed diagnostic errors without breaking test execution flow.
+## Collected Test Inventory & Archived Execution Note
+- **Current Collected Tests**: **71** (`50` Positive + `21` Negative via `pytest --collect-only`)
+  - **CREATE**: `19` (`13` Pos, `6` Neg) | **READ**: `15` (`11` Pos, `4` Neg) | **UPDATE**: `21` (`15` Pos, `6` Neg) | **DELETE**: `16` (`11` Pos, `5` Neg)
+- **Archived Pre-Consolidation Staging Note**: Historically documented an earlier 78-case staging run where missing DWC baseline sidebar categories (`Prakriti`, `Koshtha`, `Occupation`, `Family History`) caused expected assertion failures on staging. Verify live pass/fail status via an explicit execution run (`pytest master_management/dwc_clinic_masters/baseline_module/tests/ -v`).

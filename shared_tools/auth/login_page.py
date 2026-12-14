@@ -4,10 +4,10 @@ from playwright.sync_api import Page, Locator, expect
 
 try:
     from shared_tools.base.base_page import BasePage
-    from shared_tools.utils.env_config import config
+    from shared_tools.utils.env_config import config, sanitize_url_for_log
 except ImportError:
     from base.base_page import BasePage
-    from utils.env_config import config
+    from utils.env_config import config, sanitize_url_for_log
 
 
 class LoginPage(BasePage):
@@ -53,14 +53,133 @@ class LoginPage(BasePage):
 
         self.logger.info(f"Attempting login for user: '{user}'")
         self.safe_fill(self.username_input, user, "Username Field")
-        self.safe_fill(self.password_input, pwd, "Password Field")
+        self.safe_fill(self.password_input, pwd, "Password Field", mask_value=True)
         self.safe_click(self.submit_button, "Log In Button")
         self.wait_for_ready()
+
+    @property
+    def protected_ui_marker(self) -> Locator:
+        """Protected clinical SPA UI elements only rendered for authenticated users."""
+        css_shell = self.page.locator(
+            "input[placeholder*='Search by name or ID' i], "
+            "a[href='/patients'], "
+            "a[href='/masters'], "
+            "a[title='Master Management'], "
+            ".ant-layout-sider"
+        )
+        return css_shell.or_(self.page.get_by_text("Patient List"))
+
+    @property
+    def unauthenticated_form_marker(self) -> Locator:
+        """Login prompt elements indicating an expired or unauthenticated session."""
+        return self.page.locator(
+            "#id_username, input[name='username'], input[name='password'], button:has-text('Sign in'), button:has-text('Log in')"
+        )
+
+    def verify_protected_auth_api(self, timeout_ms: int = 8000) -> bool:
+        """
+        Validates session state against protected endpoint GET /api/v1/auth/me.
+        Returns True only on HTTP 2xx JSON containing a non-empty user payload.
+        Never exposes cookies, JWTs, or user secrets in logs.
+        """
+        main_base = config.main_app_url.rstrip("/")
+        me_url = f"{main_base}/api/v1/auth/me"
+
+        try:
+            if self.page.url.startswith(main_base):
+                result = self.page.evaluate(
+                    """async (url) => {
+                        try {
+                            const resp = await fetch(url, {
+                                method: 'GET',
+                                credentials: 'include',
+                                headers: { 'Accept': 'application/json' }
+                            });
+                            if (!resp.ok) return { ok: false, status: resp.status };
+                            const data = await resp.json().catch(() => null);
+                            return { ok: Boolean(data && data.user), status: resp.status };
+                        } catch (err) {
+                            return { ok: false, status: 0 };
+                        }
+                    }""",
+                    me_url,
+                )
+                if isinstance(result, dict):
+                    status = result.get("status", 0)
+                    authenticated = bool(result.get("ok"))
+                    self.logger.info(f"Auth API check (GET /api/v1/auth/me): status={status}, authenticated={authenticated}")
+                    return authenticated
+        except Exception:
+            pass
+
+        try:
+            resp = self.page.context.request.get(
+                me_url,
+                timeout=timeout_ms,
+                headers={"Accept": "application/json"},
+            )
+            authenticated = False
+            if resp.ok:
+                try:
+                    data = resp.json()
+                    authenticated = isinstance(data, dict) and bool(data.get("user"))
+                except Exception:
+                    authenticated = False
+            self.logger.info(
+                f"Auth API context check (GET /api/v1/auth/me): status={resp.status}, authenticated={authenticated}"
+            )
+            return authenticated
+        except Exception as exc:
+            self.logger.warning(f"Auth API verification failed ({type(exc).__name__})")
+            return False
+
+    def is_main_app_authenticated(self, timeout_ms: int = 8000) -> bool:
+        """
+        Reliably checks whether the main clinical portal session is authenticated using:
+        1. Absence of /login or /admin/login redirects and login inputs
+        2. Presence of protected authenticated UI shell elements
+        3. Valid HTTP 200 user response from protected GET /api/v1/auth/me
+        """
+        current_url = self.page.url.lower()
+        if "/login" in current_url or "/admin/login" in current_url:
+            self.logger.info("Session check detected login route redirect.")
+            return False
+
+        try:
+            self.protected_ui_marker.or_(self.unauthenticated_form_marker).first.wait_for(
+                state="visible",
+                timeout=timeout_ms,
+            )
+        except Exception:
+            pass
+
+        current_url = self.page.url.lower()
+        if "/login" in current_url or "/admin/login" in current_url:
+            self.logger.info("Session check redirected to login page after load.")
+            return False
+
+        try:
+            if self.unauthenticated_form_marker.first.is_visible():
+                self.logger.info("Session check detected visible login form elements.")
+                return False
+        except Exception:
+            pass
+
+        try:
+            ui_visible = self.protected_ui_marker.first.is_visible()
+        except Exception:
+            ui_visible = False
+
+        if not ui_visible:
+            self.logger.info("Session check did not find expected protected UI shell.")
+            return False
+
+        return self.verify_protected_auth_api(timeout_ms=timeout_ms)
 
     def verify_login_success(self) -> None:
         """Verifies that login succeeded and user redirected to the administration dashboard."""
         self.logger.info("Verifying login success")
-        expect(self.page).not_to_have_url(r".*/admin/login/.*", timeout=10000)
+        expect(self.page).not_to_have_url(re.compile(r".*/admin/login/.*"), timeout=10000)
         dashboard_header = self.page.locator(
             "h1:has-text('Site administration'), h1:has-text('Rasayu Ayurved Clinics')"
         ).first
@@ -99,7 +218,7 @@ class LoginPage(BasePage):
                 }
             """)
         except Exception as e:
-            self.logger.warning(f"Could not pre-fetch SSO code: {e}")
+            self.logger.warning(f"Could not pre-fetch SSO code ({type(e).__name__})")
             sso_data = None
 
         # Click the redirect icon
@@ -108,9 +227,12 @@ class LoginPage(BasePage):
             code = sso_data["code"]
             redirect_url = sso_data.get("redirect_url", f"{config.main_app_url}/login")
             target_url = f"{redirect_url}?sso_code={code}"
-            self.logger.info(f"Navigating to authenticated main website: {target_url}")
-            # Wire target URL to the redirect trigger and click it
-            self.page.evaluate(f"document.getElementById('grp-sso-trigger').href = '{target_url}';")
+            self.logger.info(f"Navigating to authenticated main website: {sanitize_url_for_log(target_url)}")
+            # Wire target URL cleanly via argument binding (never interpolate sso_code in JS source or logs)
+            self.page.evaluate(
+                "(url) => { const el = document.getElementById('grp-sso-trigger'); if (el) el.href = url; }",
+                target_url,
+            )
             self.sso_redirect_trigger.click()
         else:
             self.sso_redirect_trigger.click()
@@ -121,9 +243,11 @@ class LoginPage(BasePage):
             expect(self.page).to_have_url(re.compile(r".*/(patients|masters).*"), timeout=25000)
         except Exception:
             self.logger.info("Client-side transition slow; checking storage and reloading...")
-            token = self.page.evaluate("() => localStorage.getItem('token') || localStorage.getItem('accessToken') || sessionStorage.getItem('token')")
-            if token:
-                self.logger.info("Auth token detected in storage; navigating to /patients...")
+            has_storage_token = self.page.evaluate(
+                "() => Boolean(localStorage.getItem('token') || localStorage.getItem('accessToken') || sessionStorage.getItem('token'))"
+            )
+            if has_storage_token:
+                self.logger.info("Auth state detected in storage; navigating to /patients...")
                 self.page.goto(f"{config.main_app_url.rstrip('/')}/patients", wait_until="domcontentloaded")
             else:
                 self.logger.info("Reloading page to finalize authentication handoff...")
@@ -133,20 +257,15 @@ class LoginPage(BasePage):
             except Exception:
                 self.logger.warning("SSO transition still pending; navigating directly to /masters...")
                 self.page.goto(f"{config.main_app_url.rstrip('/')}/masters", wait_until="domcontentloaded")
-                self.page.wait_for_timeout(2000)
                 expect(self.page).to_have_url(re.compile(r".*/(patients|masters).*"), timeout=20000)
 
-        # Ensure Patient List UI elements have rendered (so screenshots are never blank)
-        self.logger.info("Waiting for patient directory UI elements to render...")
-        try:
-            self.page.wait_for_selector(
-                "input[placeholder*='Search by name or ID'], .ant-table-row, text='Patient List'",
-                timeout=25000,
-            )
-        except Exception:
-            pass
-        self.page.wait_for_timeout(1000)
-        self.logger.info(f"Successfully landed on main website: {self.page.url}")
+        # Ensure Patient/Master protected UI elements and auth API session are ready
+        self.logger.info("Waiting for protected clinical UI and /api/v1/auth/me confirmation...")
+        self.protected_ui_marker.first.wait_for(state="visible", timeout=25000)
+        assert self.is_main_app_authenticated(timeout_ms=15000), (
+            "SSO redirect completed URL transition, but protected UI or /api/v1/auth/me verification failed."
+        )
+        self.logger.info(f"Successfully landed on main website: {sanitize_url_for_log(self.page.url)}")
 
     def login_and_redirect_to_main_website(
         self, username: Optional[str] = None, password: Optional[str] = None

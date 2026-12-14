@@ -1,8 +1,12 @@
+import hashlib
+import json
 import os
+import shutil
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Generator, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 # Add project root, shared_tools, and module roots to sys.path
 ROOT_DIR = Path(__file__).resolve().parent
@@ -24,7 +28,7 @@ for p in (
 import pytest  # noqa: E402
 from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright  # noqa: E402
 
-from shared_tools.utils.env_config import config  # noqa: E402
+from shared_tools.utils.env_config import config, redact_sensitive_text  # noqa: E402
 from shared_tools.auth.login_page import LoginPage  # noqa: E402
 from shared_tools.components.navigation_menu import NavigationMenu  # noqa: E402
 from shared_tools.popup.modal_handler import ModalDialogHandler  # noqa: E402
@@ -72,6 +76,14 @@ def pytest_addoption(parser):
             default=False,
             help="Display desktop summary popup."
         )
+    if "--browser" not in existing_opts:
+        parser.addoption(
+            "--browser",
+            action="store",
+            default=os.getenv("BROWSER", "chromium"),
+            choices=["chromium"],
+            help="Playwright browser engine (primary supported: chromium)."
+        )
 
 
 def pytest_sessionstart(session):
@@ -118,38 +130,148 @@ def playwright_instance():
 
 AUTH_DIR = ROOT_DIR / ".auth"
 SESSION_AUTH_FILE = AUTH_DIR / "session_storage_state.json"
+SESSION_META_FILE = AUTH_DIR / "session_meta.json"
+SESSION_TTL_SECONDS = 7200
+
+
+def _resolve_headless_mode(pytest_config: Any) -> bool:
+    """Resolves browser mode cleanly: --headed > --headless > config.is_headless (HEADLESS env)."""
+    if pytest_config.getoption("--headed"):
+        return False
+    if pytest_config.getoption("--headless"):
+        return True
+    return config.is_headless
+
+
+def _resolve_browser_name(pytest_config: Any) -> str:
+    """Normalizes --browser (str locally, list[str] under pytest-playwright) and enforces 'chromium'."""
+    try:
+        raw_opt = pytest_config.getoption("--browser")
+    except Exception:
+        raw_opt = None
+    if isinstance(raw_opt, (list, tuple)):
+        selected = [str(b).strip().lower() for b in raw_opt if str(b).strip()]
+        if not selected:
+            browser_name = os.getenv("BROWSER", "chromium").strip().lower()
+        elif len(selected) == 1:
+            browser_name = selected[0]
+        else:
+            raise pytest.UsageError(f"Unsupported multi-browser selection '{selected}'. Only 'chromium' is supported.")
+    elif raw_opt is None or str(raw_opt).strip() == "":
+        browser_name = os.getenv("BROWSER", "chromium").strip().lower()
+    else:
+        browser_name = str(raw_opt).strip().lower()
+
+    if browser_name != "chromium":
+        raise pytest.UsageError(f"Unsupported browser '{browser_name}'. Only 'chromium' is supported.")
+    return browser_name
+
+
+def _get_chromium_launch_args(is_headless: bool) -> List[str]:
+    """
+    Returns secure Chromium launch arguments.
+    - Never passes --disable-web-security.
+    - Keeps Chromium sandboxing enabled by default across Windows and Linux.
+    - Applies --no-sandbox only when CHROMIUM_NO_SANDBOX=true is explicitly configured.
+    """
+    args: List[str] = []
+    if config.chromium_no_sandbox:
+        print("[Browser Security] CHROMIUM_NO_SANDBOX=true configured; disabling Chromium sandbox via explicit override.")
+        args.append("--no-sandbox")
+    if config.chromium_disable_dev_shm_usage:
+        args.append("--disable-dev-shm-usage")
+    if is_headless:
+        args.append("--disable-gpu")
+    else:
+        args.append("--start-maximized")
+    return args
+
+
+def _is_auth_cache_disabled() -> bool:
+    return os.environ.get("DISABLE_AUTH_CACHE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _current_auth_fingerprint() -> dict:
+    """Non-secret cache metadata digest tying cached auth state to environment & user."""
+    user_digest = hashlib.sha256(config.admin_username.encode("utf-8")).hexdigest()[:16]
+    return {
+        "base_url": config.base_url.rstrip("/"),
+        "main_app_url": config.main_app_url.rstrip("/"),
+        "user_hash": user_digest,
+    }
+
+
+def _is_cached_auth_file_usable() -> bool:
+    """Checks TTL (< 2h), JSON structure integrity, non-empty state, and environment fingerprint."""
+    if not SESSION_AUTH_FILE.exists():
+        return False
+    try:
+        file_age_seconds = time.time() - SESSION_AUTH_FILE.stat().st_mtime
+        if file_age_seconds >= SESSION_TTL_SECONDS:
+            return False
+
+        raw_state = json.loads(SESSION_AUTH_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw_state, dict):
+            return False
+        if not (raw_state.get("cookies") or raw_state.get("origins")):
+            return False
+
+        if not SESSION_META_FILE.exists():
+            return False
+        meta = json.loads(SESSION_META_FILE.read_text(encoding="utf-8"))
+        return meta == _current_auth_fingerprint()
+    except Exception:
+        return False
+
+
+def _write_session_cache(ctx: BrowserContext) -> None:
+    """Saves browser storage state and non-secret metadata digest when auth caching is enabled."""
+    if _is_auth_cache_disabled():
+        return
+    try:
+        AUTH_DIR.mkdir(parents=True, exist_ok=True)
+        ctx.storage_state(path=str(SESSION_AUTH_FILE))
+        SESSION_META_FILE.write_text(json.dumps(_current_auth_fingerprint(), indent=2), encoding="utf-8")
+    except Exception as exc:
+        print(f"[Auth Cache] Could not persist session cache ({type(exc).__name__}).")
+
+
+def _clear_session_cache() -> None:
+    """Removes invalid or expired cached session files."""
+    for path in (SESSION_AUTH_FILE, SESSION_META_FILE):
+        try:
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 @pytest.fixture(scope="session")
 def browser(playwright_instance, request) -> Browser:
     """
-    Launches Chromium browser.
-    By default: runs in HEADLESS mode (background, no visible GUI window).
-    When --headed is passed: runs in HEADED mode (visible browser window).
+    Launches Chromium browser with secure sandbox & TLS defaults.
+    Honors --headed / --headless CLI flags and HEADLESS env var (headless by default).
     """
-    cli_headed = request.config.getoption("--headed")
+    is_headless = _resolve_headless_mode(request.config)
+    browser_name = _resolve_browser_name(request.config)
 
-    # Strict default: headless unless --headed is explicitly passed on the command line
-    if cli_headed:
-        is_headless = False
-    else:
-        is_headless = True
+    # Sync reporter environment metadata cleanly
+    reporter_plugin.reporter.set_environment(
+        browser=browser_name.capitalize(),
+        mode=(
+            f"Headless ({config.viewport_width}x{config.viewport_height})"
+            if is_headless
+            else "Headed (Maximized)"
+        ),
+    )
 
-    # Allow configuring SLOW_MO via environment variable (default: 0 in headless, 50ms in headed instead of 300ms)
+    # Allow configuring SLOW_MO via environment variable (default: 0 headless, 50ms headed)
     env_slow_mo = os.getenv("SLOW_MO")
     if env_slow_mo is not None and env_slow_mo.isdigit():
         slow_mo_val = int(env_slow_mo)
     else:
-        slow_mo_val = 50 if cli_headed else 0
+        slow_mo_val = 0 if is_headless else 50
 
-    launch_args = [
-        "--disable-web-security",
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--start-maximized"
-    ]
+    launch_args = _get_chromium_launch_args(is_headless=is_headless)
     b = playwright_instance.chromium.launch(
         headless=is_headless,
         slow_mo=slow_mo_val,
@@ -164,28 +286,23 @@ def session_storage_state(browser: Browser) -> Optional[str]:
     """
     Session-level authentication: logs in once at session start and saves
     cookies/localStorage tokens to session_storage_state.json so individual test
-    contexts can reuse the authenticated session instantly.
-    100% production-safe: works across local, staging, and production domains.
+    contexts can reuse the authenticated session safely.
     """
-    disable_cache = os.environ.get("DISABLE_AUTH_CACHE", "").lower() in ("1", "true", "yes")
-    if disable_cache:
+    if _is_auth_cache_disabled():
         return None
 
     AUTH_DIR.mkdir(parents=True, exist_ok=True)
 
-    # If an existing storage state is fresh (< 2 hours old), reuse it directly
-    if SESSION_AUTH_FILE.exists():
-        try:
-            file_age_seconds = time.time() - SESSION_AUTH_FILE.stat().st_mtime
-            if file_age_seconds < 7200:
-                return str(SESSION_AUTH_FILE)
-        except Exception:
-            pass
+    # Reuse existing storage state only if fresh (< 2h), intact JSON, and matching target env/user
+    if _is_cached_auth_file_usable():
+        return str(SESSION_AUTH_FILE)
 
+    _clear_session_cache()
+    ctx = None
     try:
         ctx = browser.new_context(
             base_url=config.base_url,
-            ignore_https_errors=True,
+            ignore_https_errors=config.ignore_https_errors,
         )
         p = ctx.new_page()
         lp = LoginPage(p)
@@ -194,25 +311,36 @@ def session_storage_state(browser: Browser) -> Optional[str]:
         lp.verify_login_success()
         lp.redirect_to_main_website()
 
-        # Save session storage state
-        ctx.storage_state(path=str(SESSION_AUTH_FILE))
-        ctx.close()
-        return str(SESSION_AUTH_FILE)
+        _write_session_cache(ctx)
+        return str(SESSION_AUTH_FILE) if SESSION_AUTH_FILE.exists() else None
     except Exception as e:
-        print(f"\n[Auth Cache] Session pre-auth notice: {e}. Will authenticate on demand.")
+        print(f"\n[Auth Cache] Session pre-auth notice: {redact_sensitive_text(str(e))}. Will authenticate on demand.")
         return None
+    finally:
+        if ctx is not None:
+            try:
+                ctx.close()
+            except Exception:
+                pass
 
 
 @pytest.fixture(scope="function")
-def context(browser: Browser, session_storage_state: Optional[str]) -> BrowserContext:
-    """Creates an isolated browser context per test, pre-hydrated with session auth tokens if available."""
-    storage = session_storage_state if (session_storage_state and os.path.exists(session_storage_state)) else None
+def context(browser: Browser, request, session_storage_state: Optional[str]) -> BrowserContext:
+    """Creates an isolated browser context per test, pre-hydrated with validated session auth state."""
+    is_headless = _resolve_headless_mode(request.config)
+    storage = None
+    if not _is_auth_cache_disabled():
+        if _is_cached_auth_file_usable():
+            storage = str(SESSION_AUTH_FILE)
+        elif session_storage_state and os.path.exists(session_storage_state) and _is_cached_auth_file_usable():
+            storage = session_storage_state
+
     ctx = browser.new_context(
         storage_state=storage,
         base_url=config.base_url,
-        viewport=None if not config.is_headless else {"width": config.viewport_width, "height": config.viewport_height},
-        no_viewport=True if not config.is_headless else False,
-        ignore_https_errors=True,
+        viewport=None if not is_headless else {"width": config.viewport_width, "height": config.viewport_height},
+        no_viewport=True if not is_headless else False,
+        ignore_https_errors=config.ignore_https_errors,
     )
     yield ctx
     ctx.close()
@@ -236,34 +364,36 @@ def login_page(page: Page) -> LoginPage:
 @pytest.fixture(scope="function")
 def authenticated_page(page: Page, login_page: LoginPage, context: BrowserContext, session_storage_state: Optional[str]) -> Page:
     """
-    Yields an authenticated session page.
-    Fast Path: if session storage state was loaded, checks if user is already authenticated on main web app.
-    Fallback Path: if session missing or expired on production, performs full login and refreshes storage state.
+    Yields a reliably authenticated session page.
+    Fast Path: verifies cached session against protected UI elements AND GET /api/v1/auth/me.
+    Fallback Path: evicts invalid/expired cache, clears stale session state, performs fresh SSO login,
+    and refreshes storage state (unless DISABLE_AUTH_CACHE is enabled).
     """
-    if session_storage_state and os.path.exists(session_storage_state):
+    had_cached_attempt = not _is_auth_cache_disabled() and _is_cached_auth_file_usable()
+    if had_cached_attempt:
         target_url = f"{config.main_app_url.rstrip('/')}/patients"
         try:
             page.goto(target_url, wait_until="domcontentloaded", timeout=15000)
-            current_url = page.url.lower()
-            if "/login" not in current_url and "/admin/login" not in current_url:
-                # Successfully authenticated in < 1 second!
+            if login_page.is_main_app_authenticated(timeout_ms=8000):
                 return page
+            print("[Auth Cache] Cached session failed protected API/UI validation; evicting cache and re-authenticating.")
+        except Exception as exc:
+            print(f"[Auth Cache] Cached session check failed ({type(exc).__name__}); evicting cache.")
+        _clear_session_cache()
+        try:
+            context.clear_cookies()
+            page.evaluate("() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} }")
         except Exception:
             pass
 
-    # Fallback: full authentication flow (resilient against expired tokens on production)
+    # Fallback: full authentication flow (resilient against missing or expired sessions)
     login_page.open()
     if not login_page.sso_redirect_trigger.is_visible():
         login_page.login(config.admin_username, config.admin_password)
         login_page.verify_login_success()
     login_page.redirect_to_main_website()
 
-    # Refresh cached storage state for subsequent tests
-    try:
-        AUTH_DIR.mkdir(parents=True, exist_ok=True)
-        context.storage_state(path=str(SESSION_AUTH_FILE))
-    except Exception:
-        pass
+    _write_session_cache(context)
 
     return page
 
@@ -288,20 +418,77 @@ def confirmation_popup(page: Page) -> ConfirmationPopup:
     return ConfirmationPopup(page)
 
 
+_ITEMS_BY_NODEID: Dict[str, Any] = {}
+_ATTEMPT_SCREENSHOTS: Dict[Tuple[str, int, str], Optional[str]] = {}
+
+
+def _scrub_repr_traceback(tb: Any) -> None:
+    """Scrubs sensitive values inside pytest ReprTraceback entries."""
+    if tb is None:
+        return
+    for entry in getattr(tb, "reprentries", []) or []:
+        lines = getattr(entry, "lines", None)
+        if isinstance(lines, list):
+            entry.lines = [redact_sensitive_text(str(l)) for l in lines]
+        reprfileloc = getattr(entry, "reprfileloc", None)
+        if reprfileloc is not None and isinstance(getattr(reprfileloc, "message", None), str):
+            reprfileloc.message = redact_sensitive_text(reprfileloc.message)
+        reprlocals = getattr(entry, "reprlocals", None)
+        if reprlocals is not None and isinstance(getattr(reprlocals, "lines", None), list):
+            reprlocals.lines = [redact_sensitive_text(str(l)) for l in reprlocals.lines]
+
+
+def _scrub_report_secrets(report: Any) -> None:
+    """
+    Sanitizes TestReport sections and failure representations BEFORE pytest terminal,
+    pytest-html, and junitxml serialize them.
+    """
+    sections = getattr(report, "sections", None)
+    if isinstance(sections, list):
+        report.sections = [(sec_name, redact_sensitive_text(str(sec_content))) for sec_name, sec_content in sections]
+
+    longrepr = getattr(report, "longrepr", None)
+    if longrepr is None:
+        return
+
+    if isinstance(longrepr, str):
+        report.longrepr = redact_sensitive_text(longrepr)
+        return
+
+    if isinstance(longrepr, tuple) and len(longrepr) == 3:
+        path_s, line_no, msg_s = longrepr
+        report.longrepr = (path_s, line_no, redact_sensitive_text(str(msg_s)))
+        return
+
+    reprcrash = getattr(longrepr, "reprcrash", None)
+    if reprcrash is not None and isinstance(getattr(reprcrash, "message", None), str):
+        reprcrash.message = redact_sensitive_text(reprcrash.message)
+
+    _scrub_repr_traceback(getattr(longrepr, "reprtraceback", None))
+
+    chain = getattr(longrepr, "chain", None)
+    if isinstance(chain, list):
+        for item_tuple in chain:
+            if isinstance(item_tuple, tuple) and len(item_tuple) >= 2:
+                _scrub_repr_traceback(item_tuple[0])
+                crash = item_tuple[1]
+                if crash is not None and isinstance(getattr(crash, "message", None), str):
+                    crash.message = redact_sensitive_text(crash.message)
+
+
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item: Any, call: Any) -> Generator[None, Any, None]:
     """
-    Captures test outcome per test case, takes visual validation screenshots
-    upon completion of each test case (named by Test Case ID, with a 100-file ceiling),
-    and records detailed execution metadata into the HTML reporter plugin.
+    Sanitizes failure details and captures per-attempt validation screenshots
+    (preserving failure evidence across retries for FlakeGuard analysis).
     """
+    _ITEMS_BY_NODEID[item.nodeid] = item
     outcome: Any = yield
     report = outcome.get_result()
+    _scrub_report_secrets(report)
 
-    # Capture when test execution finishes or if setup failed / skipped
-    if report.when == "call" or (report.when == "setup" and (report.failed or report.skipped)):
-        status = "PASS" if report.passed else "FAIL" if report.failed else "SKIPPED"
-
+    attempt_num = getattr(item, "execution_count", 1) or 1
+    if report.when == "call" or (report.when in ("setup", "teardown") and (report.failed or report.skipped)):
         screenshot_path = None
         page_fixture = get_page_from_item(item)
         if page_fixture:
@@ -312,14 +499,125 @@ def pytest_runtest_makereport(item: Any, call: Any) -> Generator[None, Any, None
                 screenshots_dir=screenshots_dir,
                 max_limit=100,
             )
+            # Preserve per-attempt failure screenshot so a passing retry does not overwrite failure evidence
+            if screenshot_path and report.failed and os.path.exists(screenshot_path):
+                src_p = Path(screenshot_path)
+                fail_copy = src_p.with_name(f"{src_p.stem}_attempt{attempt_num}_fail{src_p.suffix}")
+                try:
+                    shutil.copy2(src_p, fail_copy)
+                    screenshot_path = str(fail_copy)
+                except Exception:
+                    pass
+        _ATTEMPT_SCREENSHOTS[(report.nodeid, attempt_num, report.when)] = screenshot_path
 
-        reporter_plugin.record_test(
-            item=item,
-            report=report,
-            status=status,
-            screenshot_path=screenshot_path,
-            duration=getattr(report, "duration", 0.0),
-        )
+
+def pytest_runtest_logreport(report: Any) -> None:
+    """
+    Records EVERY attempt (including initial RERUN failures followed by successful retries)
+    after pytest-rerunfailures has resolved report.outcome and report.rerun.
+    """
+    _scrub_report_secrets(report)
+
+    outcome_str = getattr(report, "outcome", "")
+    is_rerun = outcome_str == "rerun"
+    should_record = (
+        report.when == "call"
+        or (report.when in ("setup", "teardown") and (report.failed or report.skipped or is_rerun))
+    )
+    if not should_record:
+        return
+
+    item = _ITEMS_BY_NODEID.get(report.nodeid)
+    if item is None:
+        return
+
+    attempt_num = getattr(report, "rerun", 0) + 1
+    if is_rerun:
+        status = "RERUN"
+    elif report.passed:
+        status = "PASS"
+    elif report.failed:
+        status = "FAIL"
+    else:
+        status = "SKIPPED"
+
+    screenshot_path = _ATTEMPT_SCREENSHOTS.get((report.nodeid, attempt_num, report.when))
+    reporter_plugin.record_test(
+        item=item,
+        report=report,
+        status=status,
+        screenshot_path=screenshot_path,
+        duration=getattr(report, "duration", 0.0),
+        attempt=attempt_num,
+    )
+
+
+def _finalize_junit_and_scrub(config: Any) -> None:
+    """
+    Enriches JUnit XML with FlakeGuard retry properties and <rerunFailure> nodes
+    and scrubs any remaining sensitive values across XML output.
+    """
+    xmlpath = getattr(getattr(config, "option", None), "xmlpath", None)
+    if not xmlpath:
+        return
+    xml_file = Path(str(xmlpath))
+    if not xml_file.exists():
+        return
+
+    try:
+        raw_xml = redact_sensitive_text(xml_file.read_text(encoding="utf-8"))
+        root = ET.fromstring(raw_xml)
+        by_classname_and_name: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+        for nodeid, attempts in reporter_plugin.attempt_events.items():
+            # Format: path/file.py::ClassName::test_name or path/file.py::test_name
+            parts = nodeid.split("::")
+            test_name = parts[-1]
+            mod_part = parts[0].replace("/", ".").replace("\\", ".")
+            if mod_part.endswith(".py"):
+                mod_part = mod_part[:-3]
+            cls_part = f"{mod_part}.{parts[1]}" if len(parts) == 3 else mod_part
+            by_classname_and_name[(cls_part, test_name)] = attempts
+
+        changed = False
+        enriched_keys: set[Tuple[str, str]] = set()
+        for tc in reversed(root.findall(".//testcase")):
+            key = (tc.attrib.get("classname", ""), tc.attrib.get("name", ""))
+            if key in enriched_keys:
+                continue
+            attempts = by_classname_and_name.get(key)
+            if not attempts:
+                continue
+            reruns = [a for a in attempts if a.get("status") == "RERUN"]
+            if len(attempts) <= 1 and not reruns:
+                continue
+            enriched_keys.add(key)
+
+            props = tc.find("properties")
+            if props is None:
+                props = ET.SubElement(tc, "properties")
+            final_status = attempts[-1].get("status", "UNKNOWN")
+            is_flaky = bool(reruns and final_status == "PASS")
+            for pname, pval in (
+                ("flaky", str(is_flaky).lower()),
+                ("total_attempts", str(len(attempts))),
+                ("retry_count", str(max(0, len(attempts) - 1))),
+            ):
+                prop = ET.SubElement(props, "property")
+                prop.set("name", pname)
+                prop.set("value", pval)
+
+            for r in reruns:
+                rf = ET.SubElement(tc, "rerunFailure")
+                rf.set("message", redact_sensitive_text(r.get("error_message") or "Initial attempt failed before retry"))
+                rf.set("type", "RerunFailure")
+                rf.set("attempt", str(r.get("attempt", 1)))
+                rf.text = redact_sensitive_text(r.get("stacktrace") or "")
+            changed = True
+
+        if changed or raw_xml != xml_file.read_text(encoding="utf-8"):
+            ET.ElementTree(root).write(xml_file, encoding="utf-8", xml_declaration=True)
+    except Exception as exc:
+        print(f"[JUnit] Could not post-process JUnit XML ({type(exc).__name__}).")
 
 
 def pytest_keyboard_interrupt(excinfo):
@@ -329,8 +627,8 @@ def pytest_keyboard_interrupt(excinfo):
 
 def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool = False):
     """
-    Displays the styled execution summary popup window upon test completion or early termination.
-    Guarded to run only once per session.
+    Finalizes HTML/FlakeGuard reports across all environments (including CI)
+    and displays the interactive desktop summary popup on local workstation runs.
     """
     if getattr(config, "_summary_popup_handled", False):
         return
@@ -339,15 +637,8 @@ def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool 
     if getattr(config.option, "collectonly", False):
         return
 
-    # In remote headless CI/CD runners (e.g. GitHub Actions, headless Linux), skip GUI popup to prevent runner hang.
-    # On local Windows/macOS developer workstations, show the desktop summary popup.
-    force_popup = os.environ.get("FORCE_POPUP", "").strip().lower() in ("1", "true", "yes")
-    is_github_actions = os.environ.get("GITHUB_ACTIONS", "").strip().lower() in ("true", "1")
-    is_headless_linux = sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
-
-    if (is_github_actions or is_headless_linux) and not force_popup:
-        print("\n[CI/CD] Remote headless environment detected. Summary popup bypassed.")
-        return
+    # Always post-process JUnit XML and generate HTML/FlakeGuard reports cleanly (including in CI)
+    _finalize_junit_and_scrub(config)
 
     # Check if interrupted via keyboard (Ctrl+C)
     if os.environ.pop("_PYTEST_INTERRUPTED", None) == "1":
@@ -377,7 +668,6 @@ def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool 
     if was_interrupted:
         failed_tests.append("Execution Stopped / Interrupted by User")
 
-    # If 0 tests completed but user stopped execution, report total as 1 (interrupted test)
     if total == 0 and was_interrupted:
         total = 1
 
@@ -387,13 +677,23 @@ def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool 
     except Exception:
         duration_str = "0s"
 
-    # Finalize rich Playwright HTML report
+    # Always finalize rich Playwright HTML report & FlakeGuard telemetry (safe & required in CI!)
     try:
         report_file = reporter_plugin.finalize_report(filename_prefix="rasayu_clinical_report")
     except Exception:
         report_file = str(Path("reports/latest_report.html").resolve())
 
-    # Display styled desktop summary popup (HTML report opens when user clicks '🌐 View HTML Report')
+    # Skip ONLY the native Tkinter GUI popup in CI/headless environments
+    force_popup = os.environ.get("FORCE_POPUP", "").strip().lower() in ("1", "true", "yes")
+    is_ci = os.environ.get("CI", "").strip().lower() in ("true", "1", "yes")
+    is_github_actions = os.environ.get("GITHUB_ACTIONS", "").strip().lower() in ("true", "1")
+    is_headless_linux = sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
+
+    if (is_ci or is_github_actions or is_headless_linux) and not force_popup:
+        print("\n[CI/CD] Non-interactive CI/headless environment detected. Summary popup bypassed.")
+        return
+
+    # Display styled desktop summary popup (HTML report opens when user clicks 'View HTML Report')
     try:
         show_summary_popup(
             total=total,

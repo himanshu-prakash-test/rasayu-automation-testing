@@ -104,16 +104,19 @@ def get_target_patient_id(test_case_id: str) -> str:
     """
     try:
         rec = get_baseline_test_data(test_case_id)
-        match = re.search(r"Patient:\s*(?:R-)?(\d+)", rec.raw_payload, re.I)
+        dead_ids = {"220261122", "32026116", "220261123"}
+        match = re.search(r"Patient:\s*(?:[A-Z]-)?(\d+)", rec.raw_payload, re.I)
         if match:
             cand = match.group(1).strip()
-            if cand not in ("220261122", "32026116", "220261123"):
+            if cand not in dead_ids:
                 return cand
-        name_match = re.search(r"Patient:\s*([^•\n(]+)", rec.raw_payload, re.I)
-        if name_match and "fresh" not in name_match.group(1).lower():
-            cand = name_match.group(1).strip()
-            if cand and cand not in ("220261122", "32026116", "220261123"):
-                return cand
+        else:
+            name_match = re.search(r"Patient:\s*([^•\n(]+)", rec.raw_payload, re.I)
+            if name_match and "fresh" not in name_match.group(1).lower():
+                cand = name_match.group(1).strip()
+                clean_cand = re.sub(r"^[A-Z]-", "", cand, flags=re.I).strip()
+                if clean_cand and clean_cand not in dead_ids:
+                    return clean_cand
     except Exception:
         pass
 

@@ -61,7 +61,7 @@ class BaselinePage(BasePage):
             patients_nav = self.page.locator("a[title='Patients'], a[href='/patients']").first
             if patients_nav.is_visible():
                 patients_nav.click()
-                self.page.wait_for_timeout(1000)
+                self.wait_for_ready()
         elif "/patients" not in self.page.url:
             patients_nav = self.page.locator("a[title='Patients'], a[href='/patients']").first
             if patients_nav.is_visible():
@@ -70,29 +70,22 @@ class BaselinePage(BasePage):
                 from utils.env_config import config
                 patients_url = f"{config.main_app_url.rstrip('/')}/patients"
                 self.page.goto(patients_url, wait_until="domcontentloaded")
-            self.page.wait_for_timeout(1000)
+            self.wait_for_ready()
 
         self.patient_search.search_patient(patient_id)
         self.patient_search.open_patient_record(patient_id)
 
         # Ensure workspace skeleton is gone
-        try:
-            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=25000)
-        except Exception:
-            pass
-        self.page.wait_for_timeout(1000)
+        self.wait_for_spinners_to_settle(25000)
 
         if self.baseline_tab.is_visible():
             self.safe_click(self.baseline_tab, "Baseline Clinical Tab")
-            self.page.wait_for_timeout(500)
+            self.wait_for_spinners_to_settle(10000)
 
     def switch_subtab(self, tab_name: str) -> None:
         """Switches to the requested clinical sub-tab."""
         self.logger.info(f"Switching to sub-tab: '{tab_name}'")
-        try:
-            self.page.wait_for_selector(".ant-skeleton", state="detached", timeout=10000)
-        except Exception:
-            pass
+        self.wait_for_spinners_to_settle(10000)
 
         variations = [tab_name]
         if "&" in tab_name:
@@ -107,7 +100,7 @@ class BaselinePage(BasePage):
             ).first
             if tab.is_visible():
                 self.safe_click(tab, f"Sub-tab ({v})")
-                self.page.wait_for_timeout(600)
+                self.wait_for_spinners_to_settle(5000)
                 tab_found = True
                 break
 
@@ -117,7 +110,6 @@ class BaselinePage(BasePage):
             ).first
             if section.is_visible():
                 section.scroll_into_view_if_needed()
-                self.page.wait_for_timeout(400)
 
     def save_baseline_form(self) -> None:
         """Triggers the form save execution."""
