@@ -143,6 +143,30 @@ def _resolve_headless_mode(pytest_config: Any) -> bool:
     return config.is_headless
 
 
+def _resolve_browser_name(pytest_config: Any) -> str:
+    """Normalizes --browser (str locally, list[str] under pytest-playwright) and enforces 'chromium'."""
+    try:
+        raw_opt = pytest_config.getoption("--browser")
+    except Exception:
+        raw_opt = None
+    if isinstance(raw_opt, (list, tuple)):
+        selected = [str(b).strip().lower() for b in raw_opt if str(b).strip()]
+        if not selected:
+            browser_name = os.getenv("BROWSER", "chromium").strip().lower()
+        elif len(selected) == 1:
+            browser_name = selected[0]
+        else:
+            raise pytest.UsageError(f"Unsupported multi-browser selection '{selected}'. Only 'chromium' is supported.")
+    elif raw_opt is None or str(raw_opt).strip() == "":
+        browser_name = os.getenv("BROWSER", "chromium").strip().lower()
+    else:
+        browser_name = str(raw_opt).strip().lower()
+
+    if browser_name != "chromium":
+        raise pytest.UsageError(f"Unsupported browser '{browser_name}'. Only 'chromium' is supported.")
+    return browser_name
+
+
 def _get_chromium_launch_args(is_headless: bool) -> List[str]:
     """
     Returns secure Chromium launch arguments.
@@ -228,9 +252,7 @@ def browser(playwright_instance, request) -> Browser:
     Honors --headed / --headless CLI flags and HEADLESS env var (headless by default).
     """
     is_headless = _resolve_headless_mode(request.config)
-    browser_name = (request.config.getoption("--browser") or os.getenv("BROWSER", "chromium")).strip().lower()
-    if browser_name != "chromium":
-        raise pytest.UsageError(f"Unsupported browser '{browser_name}'. Only 'chromium' is supported.")
+    browser_name = _resolve_browser_name(request.config)
 
     # Sync reporter environment metadata cleanly
     reporter_plugin.reporter.set_environment(

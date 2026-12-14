@@ -194,6 +194,24 @@ def test_resolve_headless_mode_precedence():
     cfg_headless.getoption.side_effect = lambda name: name == "--headless"
     assert root_conftest._resolve_headless_mode(cfg_headless) is True
 
+    # Compatible with both string option (vanilla pytest) and list option (pytest-playwright action="append")
+    cfg_list = MagicMock()
+    cfg_list.getoption.return_value = ["chromium"]
+    assert root_conftest._resolve_browser_name(cfg_list) == "chromium"
+
+    cfg_empty_list = MagicMock()
+    cfg_empty_list.getoption.return_value = []
+    assert root_conftest._resolve_browser_name(cfg_empty_list) == "chromium"
+
+    cfg_str = MagicMock()
+    cfg_str.getoption.return_value = "chromium"
+    assert root_conftest._resolve_browser_name(cfg_str) == "chromium"
+
+    cfg_bad = MagicMock()
+    cfg_bad.getoption.return_value = ["firefox"]
+    with pytest.raises(pytest.UsageError):
+        root_conftest._resolve_browser_name(cfg_bad)
+
 
 def test_reporter_plugin_redacts_sensitive_parameters(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "SecretPass123")
