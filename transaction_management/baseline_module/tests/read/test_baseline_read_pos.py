@@ -30,6 +30,7 @@ except ImportError:
 class TestBaselineReadPos:
     """Positive test cases for Baseline Visit Read operations."""
 
+    @pytest.mark.smoke
     def test_tc_base_read_pos_01_data_persistence_after_reload(self, baseline_page: BaselinePage):
         """TC-BASE-READ-POS-01: Data persistence after reload."""
         tc_id = "TC-BASE-READ-POS-01"

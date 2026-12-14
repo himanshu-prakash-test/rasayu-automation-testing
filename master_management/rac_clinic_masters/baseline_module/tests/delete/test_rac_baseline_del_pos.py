@@ -21,6 +21,7 @@ def delete_page(authenticated_page: Page) -> MasterDeletePage:
 @pytest.mark.master
 @pytest.mark.rac
 @pytest.mark.delete
+@pytest.mark.positive
 @pytest.mark.baseline
 class TestRacBaselineDeletePos:
     """Master Management test suite for RAC Clinic Delete Baseline (15 Test Cases)."""

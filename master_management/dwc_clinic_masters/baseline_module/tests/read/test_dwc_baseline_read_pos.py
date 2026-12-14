@@ -28,6 +28,7 @@ def read_page(authenticated_page: Page) -> DwcBaselineMasterReadPage:
 class TestDwcBaselineReadPos:
     """Master Management test suite for DWC Clinic Read Baseline (11 Positive Test Cases)."""
 
+    @pytest.mark.smoke
     def test_tc_read_pos_master_dwc_01_accordion_badge_count(self, read_page: DwcBaselineMasterReadPage):
         """TC-READ-POS-MASTER-DWC-01: Verify DISEASE AT BASELINE accordion expands/collapses and badge count matches."""
         read_page.verify_accordion_badge_count("TC-READ-POS-MASTER-DWC-01")

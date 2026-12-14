@@ -30,6 +30,7 @@ def update_page(authenticated_page: Page) -> MasterUpdatePage:
 @pytest.mark.master
 @pytest.mark.rac
 @pytest.mark.update
+@pytest.mark.positive
 @pytest.mark.baseline
 class TestRacBaselineUpdatePos:
     """Master Management test suite for RAC Clinic Update Baseline (22 Test Cases)."""

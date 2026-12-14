@@ -74,6 +74,14 @@ def pytest_addoption(parser):
             default=False,
             help="Display desktop summary popup."
         )
+    if "--browser" not in existing_opts:
+        parser.addoption(
+            "--browser",
+            action="store",
+            default=os.getenv("BROWSER", "chromium"),
+            choices=["chromium"],
+            help="Playwright browser engine (primary supported: chromium)."
+        )
 
 
 def pytest_sessionstart(session):
@@ -218,10 +226,13 @@ def browser(playwright_instance, request) -> Browser:
     Honors --headed / --headless CLI flags and HEADLESS env var (headless by default).
     """
     is_headless = _resolve_headless_mode(request.config)
+    browser_name = (request.config.getoption("--browser") or os.getenv("BROWSER", "chromium")).strip().lower()
+    if browser_name != "chromium":
+        raise pytest.UsageError(f"Unsupported browser '{browser_name}'. Only 'chromium' is supported.")
 
     # Sync reporter environment metadata cleanly
     reporter_plugin.reporter.set_environment(
-        browser="Chromium",
+        browser=browser_name.capitalize(),
         mode=(
             f"Headless ({config.viewport_width}x{config.viewport_height})"
             if is_headless
@@ -437,11 +448,12 @@ def _display_summary_popup(config, terminalreporter=None, was_interrupted: bool 
     # In remote headless CI/CD runners (e.g. GitHub Actions, headless Linux), skip GUI popup to prevent runner hang.
     # On local Windows/macOS developer workstations, show the desktop summary popup.
     force_popup = os.environ.get("FORCE_POPUP", "").strip().lower() in ("1", "true", "yes")
+    is_ci = os.environ.get("CI", "").strip().lower() in ("true", "1", "yes")
     is_github_actions = os.environ.get("GITHUB_ACTIONS", "").strip().lower() in ("true", "1")
     is_headless_linux = sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
 
-    if (is_github_actions or is_headless_linux) and not force_popup:
-        print("\n[CI/CD] Remote headless environment detected. Summary popup bypassed.")
+    if (is_ci or is_github_actions or is_headless_linux) and not force_popup:
+        print("\n[CI/CD] Non-interactive CI/headless environment detected. Summary popup bypassed.")
         return
 
     # Check if interrupted via keyboard (Ctrl+C)
