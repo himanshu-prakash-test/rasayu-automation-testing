@@ -2,8 +2,10 @@ from typing import Optional, Union
 from playwright.sync_api import Page, Locator, expect
 try:
     from shared_tools.utils.logger import get_logger
+    from shared_tools.utils.env_config import config, is_sensitive_key, sanitize_url_for_log
 except ImportError:
     from utils.logger import get_logger
+    from utils.env_config import config, is_sensitive_key, sanitize_url_for_log
 
 
 class BasePage:
@@ -15,7 +17,7 @@ class BasePage:
 
     def navigate_to(self, url: str) -> None:
         """Navigates to an absolute or relative URL."""
-        self.logger.info(f"Navigating to: {url}")
+        self.logger.info(f"Navigating to: {sanitize_url_for_log(url)}")
         self.page.goto(url, wait_until="domcontentloaded")
 
     def safe_click(self, locator: Union[Locator, str], description: Optional[str] = None) -> None:
@@ -27,13 +29,29 @@ class BasePage:
         first_el = target.first
         first_el.scroll_into_view_if_needed()
         expect(first_el).to_be_visible(timeout=10000)
+        expect(first_el).to_be_enabled(timeout=10000)
         first_el.click()
 
-    def safe_fill(self, locator: Union[Locator, str], value: str, description: Optional[str] = None) -> None:
+    def safe_fill(
+        self,
+        locator: Union[Locator, str],
+        value: str,
+        description: Optional[str] = None,
+        mask_value: Optional[bool] = None,
+    ) -> None:
         """Clears and fills text into an input element."""
         target = self.page.locator(locator) if isinstance(locator, str) else locator
         desc = description or (locator if isinstance(locator, str) else "input")
-        preview = value if len(value) <= 25 else value[:25] + "..."
+        should_mask = (
+            mask_value
+            if mask_value is not None
+            else is_sensitive_key(desc) or (isinstance(locator, str) and is_sensitive_key(locator))
+        )
+        admin_pwd = getattr(config, "admin_password", "")
+        if should_mask or (admin_pwd and len(admin_pwd) >= 3 and admin_pwd in str(value)):
+            preview = "***REDACTED***"
+        else:
+            preview = value if len(value) <= 25 else value[:25] + "..."
         self.logger.info(f"Entering text in {desc}: '{preview}'")
 
         first_el = target.first

@@ -1,8 +1,10 @@
+import hashlib
+import json
 import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Generator, Optional
+from typing import Any, Generator, List, Optional
 
 # Add project root, shared_tools, and module roots to sys.path
 ROOT_DIR = Path(__file__).resolve().parent
@@ -24,7 +26,7 @@ for p in (
 import pytest  # noqa: E402
 from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright  # noqa: E402
 
-from shared_tools.utils.env_config import config  # noqa: E402
+from shared_tools.utils.env_config import config, redact_sensitive_text  # noqa: E402
 from shared_tools.auth.login_page import LoginPage  # noqa: E402
 from shared_tools.components.navigation_menu import NavigationMenu  # noqa: E402
 from shared_tools.popup.modal_handler import ModalDialogHandler  # noqa: E402
@@ -118,38 +120,123 @@ def playwright_instance():
 
 AUTH_DIR = ROOT_DIR / ".auth"
 SESSION_AUTH_FILE = AUTH_DIR / "session_storage_state.json"
+SESSION_META_FILE = AUTH_DIR / "session_meta.json"
+SESSION_TTL_SECONDS = 7200
+
+
+def _resolve_headless_mode(pytest_config: Any) -> bool:
+    """Resolves browser mode cleanly: --headed > --headless > config.is_headless (HEADLESS env)."""
+    if pytest_config.getoption("--headed"):
+        return False
+    if pytest_config.getoption("--headless"):
+        return True
+    return config.is_headless
+
+
+def _get_chromium_launch_args(is_headless: bool) -> List[str]:
+    """
+    Returns secure Chromium launch arguments.
+    - Never passes --disable-web-security.
+    - Keeps Chromium sandboxing enabled by default across Windows and Linux.
+    - Applies --no-sandbox only when CHROMIUM_NO_SANDBOX=true is explicitly configured.
+    """
+    args: List[str] = []
+    if config.chromium_no_sandbox:
+        print("[Browser Security] CHROMIUM_NO_SANDBOX=true configured; disabling Chromium sandbox via explicit override.")
+        args.append("--no-sandbox")
+    if config.chromium_disable_dev_shm_usage:
+        args.append("--disable-dev-shm-usage")
+    if is_headless:
+        args.append("--disable-gpu")
+    else:
+        args.append("--start-maximized")
+    return args
+
+
+def _is_auth_cache_disabled() -> bool:
+    return os.environ.get("DISABLE_AUTH_CACHE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _current_auth_fingerprint() -> dict:
+    """Non-secret cache metadata digest tying cached auth state to environment & user."""
+    user_digest = hashlib.sha256(config.admin_username.encode("utf-8")).hexdigest()[:16]
+    return {
+        "base_url": config.base_url.rstrip("/"),
+        "main_app_url": config.main_app_url.rstrip("/"),
+        "user_hash": user_digest,
+    }
+
+
+def _is_cached_auth_file_usable() -> bool:
+    """Checks TTL (< 2h), JSON structure integrity, non-empty state, and environment fingerprint."""
+    if not SESSION_AUTH_FILE.exists():
+        return False
+    try:
+        file_age_seconds = time.time() - SESSION_AUTH_FILE.stat().st_mtime
+        if file_age_seconds >= SESSION_TTL_SECONDS:
+            return False
+
+        raw_state = json.loads(SESSION_AUTH_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw_state, dict):
+            return False
+        if not (raw_state.get("cookies") or raw_state.get("origins")):
+            return False
+
+        if not SESSION_META_FILE.exists():
+            return False
+        meta = json.loads(SESSION_META_FILE.read_text(encoding="utf-8"))
+        return meta == _current_auth_fingerprint()
+    except Exception:
+        return False
+
+
+def _write_session_cache(ctx: BrowserContext) -> None:
+    """Saves browser storage state and non-secret metadata digest when auth caching is enabled."""
+    if _is_auth_cache_disabled():
+        return
+    try:
+        AUTH_DIR.mkdir(parents=True, exist_ok=True)
+        ctx.storage_state(path=str(SESSION_AUTH_FILE))
+        SESSION_META_FILE.write_text(json.dumps(_current_auth_fingerprint(), indent=2), encoding="utf-8")
+    except Exception as exc:
+        print(f"[Auth Cache] Could not persist session cache ({type(exc).__name__}).")
+
+
+def _clear_session_cache() -> None:
+    """Removes invalid or expired cached session files."""
+    for path in (SESSION_AUTH_FILE, SESSION_META_FILE):
+        try:
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 @pytest.fixture(scope="session")
 def browser(playwright_instance, request) -> Browser:
     """
-    Launches Chromium browser.
-    By default: runs in HEADLESS mode (background, no visible GUI window).
-    When --headed is passed: runs in HEADED mode (visible browser window).
+    Launches Chromium browser with secure sandbox & TLS defaults.
+    Honors --headed / --headless CLI flags and HEADLESS env var (headless by default).
     """
-    cli_headed = request.config.getoption("--headed")
+    is_headless = _resolve_headless_mode(request.config)
 
-    # Strict default: headless unless --headed is explicitly passed on the command line
-    if cli_headed:
-        is_headless = False
-    else:
-        is_headless = True
+    # Sync reporter environment metadata cleanly
+    reporter_plugin.reporter.set_environment(
+        browser="Chromium",
+        mode=(
+            f"Headless ({config.viewport_width}x{config.viewport_height})"
+            if is_headless
+            else "Headed (Maximized)"
+        ),
+    )
 
-    # Allow configuring SLOW_MO via environment variable (default: 0 in headless, 50ms in headed instead of 300ms)
+    # Allow configuring SLOW_MO via environment variable (default: 0 headless, 50ms headed)
     env_slow_mo = os.getenv("SLOW_MO")
     if env_slow_mo is not None and env_slow_mo.isdigit():
         slow_mo_val = int(env_slow_mo)
     else:
-        slow_mo_val = 50 if cli_headed else 0
+        slow_mo_val = 0 if is_headless else 50
 
-    launch_args = [
-        "--disable-web-security",
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--start-maximized"
-    ]
+    launch_args = _get_chromium_launch_args(is_headless=is_headless)
     b = playwright_instance.chromium.launch(
         headless=is_headless,
         slow_mo=slow_mo_val,
@@ -164,28 +251,23 @@ def session_storage_state(browser: Browser) -> Optional[str]:
     """
     Session-level authentication: logs in once at session start and saves
     cookies/localStorage tokens to session_storage_state.json so individual test
-    contexts can reuse the authenticated session instantly.
-    100% production-safe: works across local, staging, and production domains.
+    contexts can reuse the authenticated session safely.
     """
-    disable_cache = os.environ.get("DISABLE_AUTH_CACHE", "").lower() in ("1", "true", "yes")
-    if disable_cache:
+    if _is_auth_cache_disabled():
         return None
 
     AUTH_DIR.mkdir(parents=True, exist_ok=True)
 
-    # If an existing storage state is fresh (< 2 hours old), reuse it directly
-    if SESSION_AUTH_FILE.exists():
-        try:
-            file_age_seconds = time.time() - SESSION_AUTH_FILE.stat().st_mtime
-            if file_age_seconds < 7200:
-                return str(SESSION_AUTH_FILE)
-        except Exception:
-            pass
+    # Reuse existing storage state only if fresh (< 2h), intact JSON, and matching target env/user
+    if _is_cached_auth_file_usable():
+        return str(SESSION_AUTH_FILE)
 
+    _clear_session_cache()
+    ctx = None
     try:
         ctx = browser.new_context(
             base_url=config.base_url,
-            ignore_https_errors=True,
+            ignore_https_errors=config.ignore_https_errors,
         )
         p = ctx.new_page()
         lp = LoginPage(p)
@@ -194,25 +276,36 @@ def session_storage_state(browser: Browser) -> Optional[str]:
         lp.verify_login_success()
         lp.redirect_to_main_website()
 
-        # Save session storage state
-        ctx.storage_state(path=str(SESSION_AUTH_FILE))
-        ctx.close()
-        return str(SESSION_AUTH_FILE)
+        _write_session_cache(ctx)
+        return str(SESSION_AUTH_FILE) if SESSION_AUTH_FILE.exists() else None
     except Exception as e:
-        print(f"\n[Auth Cache] Session pre-auth notice: {e}. Will authenticate on demand.")
+        print(f"\n[Auth Cache] Session pre-auth notice: {redact_sensitive_text(str(e))}. Will authenticate on demand.")
         return None
+    finally:
+        if ctx is not None:
+            try:
+                ctx.close()
+            except Exception:
+                pass
 
 
 @pytest.fixture(scope="function")
-def context(browser: Browser, session_storage_state: Optional[str]) -> BrowserContext:
-    """Creates an isolated browser context per test, pre-hydrated with session auth tokens if available."""
-    storage = session_storage_state if (session_storage_state and os.path.exists(session_storage_state)) else None
+def context(browser: Browser, request, session_storage_state: Optional[str]) -> BrowserContext:
+    """Creates an isolated browser context per test, pre-hydrated with validated session auth state."""
+    is_headless = _resolve_headless_mode(request.config)
+    storage = None
+    if not _is_auth_cache_disabled():
+        if _is_cached_auth_file_usable():
+            storage = str(SESSION_AUTH_FILE)
+        elif session_storage_state and os.path.exists(session_storage_state) and _is_cached_auth_file_usable():
+            storage = session_storage_state
+
     ctx = browser.new_context(
         storage_state=storage,
         base_url=config.base_url,
-        viewport=None if not config.is_headless else {"width": config.viewport_width, "height": config.viewport_height},
-        no_viewport=True if not config.is_headless else False,
-        ignore_https_errors=True,
+        viewport=None if not is_headless else {"width": config.viewport_width, "height": config.viewport_height},
+        no_viewport=True if not is_headless else False,
+        ignore_https_errors=config.ignore_https_errors,
     )
     yield ctx
     ctx.close()
@@ -236,34 +329,36 @@ def login_page(page: Page) -> LoginPage:
 @pytest.fixture(scope="function")
 def authenticated_page(page: Page, login_page: LoginPage, context: BrowserContext, session_storage_state: Optional[str]) -> Page:
     """
-    Yields an authenticated session page.
-    Fast Path: if session storage state was loaded, checks if user is already authenticated on main web app.
-    Fallback Path: if session missing or expired on production, performs full login and refreshes storage state.
+    Yields a reliably authenticated session page.
+    Fast Path: verifies cached session against protected UI elements AND GET /api/v1/auth/me.
+    Fallback Path: evicts invalid/expired cache, clears stale session state, performs fresh SSO login,
+    and refreshes storage state (unless DISABLE_AUTH_CACHE is enabled).
     """
-    if session_storage_state and os.path.exists(session_storage_state):
+    had_cached_attempt = not _is_auth_cache_disabled() and _is_cached_auth_file_usable()
+    if had_cached_attempt:
         target_url = f"{config.main_app_url.rstrip('/')}/patients"
         try:
             page.goto(target_url, wait_until="domcontentloaded", timeout=15000)
-            current_url = page.url.lower()
-            if "/login" not in current_url and "/admin/login" not in current_url:
-                # Successfully authenticated in < 1 second!
+            if login_page.is_main_app_authenticated(timeout_ms=8000):
                 return page
+            print("[Auth Cache] Cached session failed protected API/UI validation; evicting cache and re-authenticating.")
+        except Exception as exc:
+            print(f"[Auth Cache] Cached session check failed ({type(exc).__name__}); evicting cache.")
+        _clear_session_cache()
+        try:
+            context.clear_cookies()
+            page.evaluate("() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} }")
         except Exception:
             pass
 
-    # Fallback: full authentication flow (resilient against expired tokens on production)
+    # Fallback: full authentication flow (resilient against missing or expired sessions)
     login_page.open()
     if not login_page.sso_redirect_trigger.is_visible():
         login_page.login(config.admin_username, config.admin_password)
         login_page.verify_login_success()
     login_page.redirect_to_main_website()
 
-    # Refresh cached storage state for subsequent tests
-    try:
-        AUTH_DIR.mkdir(parents=True, exist_ok=True)
-        context.storage_state(path=str(SESSION_AUTH_FILE))
-    except Exception:
-        pass
+    _write_session_cache(context)
 
     return page
 

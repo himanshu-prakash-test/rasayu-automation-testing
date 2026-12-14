@@ -11,6 +11,11 @@ from typing import Any, Dict, List, Optional
 from .html_reporter import PlaywrightHTMLReporter
 from .models import TestCaseResult
 
+try:
+    from shared_tools.utils.env_config import is_sensitive_key, redact_sensitive_text
+except ImportError:
+    from utils.env_config import is_sensitive_key, redact_sensitive_text
+
 
 def _extract_tc_id(item) -> str:
     """Extract Excel Test Case ID from markers, params, or function name."""
@@ -87,7 +92,7 @@ def _clean_failure_details(report) -> tuple[str, str]:
             error_msg = line[2:].strip()
             break
 
-    return error_msg, longrepr_str
+    return redact_sensitive_text(error_msg), redact_sensitive_text(longrepr_str)
 
 
 class PytestReporterPlugin:
@@ -131,23 +136,25 @@ class PytestReporterPlugin:
         if not description:
             description = item.obj.__doc__.strip() if getattr(item, "obj", None) and item.obj.__doc__ else ""
 
-        # Extract parameters if not provided
+        # Extract parameters if not provided (redacting secrets/tokens)
         if parameters is None and hasattr(item, "callspec"):
             parameters = {}
             for k, v in item.callspec.params.items():
                 if isinstance(v, dict):
                     for subk, subv in v.items():
                         if subv is not None and str(subv).strip() != "":
-                            parameters[str(subk)] = str(subv)
+                            val_str = str(subv)
+                            parameters[str(subk)] = "***REDACTED***" if is_sensitive_key(str(subk)) else redact_sensitive_text(val_str)
                 else:
-                    parameters[str(k)] = str(v)
+                    val_str = str(v)
+                    parameters[str(k)] = "***REDACTED***" if is_sensitive_key(str(k)) else redact_sensitive_text(val_str)
 
-        # Extract captured stdout / logs if not provided
+        # Extract captured stdout / logs if not provided (redacting sensitive strings)
         if stdout is None and hasattr(report, "sections"):
             sec_lines = []
             for sec_name, sec_content in report.sections:
                 if sec_content and sec_content.strip():
-                    sec_lines.append(f"[{sec_name}]\n{sec_content.strip()}")
+                    sec_lines.append(f"[{sec_name}]\n{redact_sensitive_text(sec_content.strip())}")
             stdout = "\n\n".join(sec_lines) if sec_lines else ""
 
         # Test duration
