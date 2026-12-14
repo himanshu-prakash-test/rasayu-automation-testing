@@ -8,7 +8,7 @@ pipeline {
                 'all',
                 'master_management/rac_clinic_masters/icu_module/tests',
                 'master_management/rac_clinic_masters/biochemical_and_imaging_module/tests',
-                'master_management/rac_clinic_masters/procedure_cert_module/tests',
+                'master_management/rac_clinic_masters/procedure_cert_diet_module/tests',
                 'master_management/rac_clinic_masters/baseline_module/tests',
                 'master_management/rac_clinic_masters/visit_module/tests',
                 'master_management/rac_clinic_masters/onexam_module/tests',

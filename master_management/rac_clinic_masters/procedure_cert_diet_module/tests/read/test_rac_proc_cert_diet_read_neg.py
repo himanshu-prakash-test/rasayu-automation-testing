@@ -6,7 +6,7 @@ Strictly 100% Zero Hardcoding: dynamically loads all inputs from 'CRUDrac_proc_c
 import pytest
 
 try:
-    from master_management.rac_clinic_masters.procedure_cert_module.pages.rac_proc_cert_diet_read_page import (
+    from master_management.rac_clinic_masters.procedure_cert_diet_module.pages.rac_proc_cert_diet_read_page import (
         RacProcCertDietReadPage,
     )
 except ImportError:
