@@ -61,7 +61,7 @@ class LoginPage(BasePage):
     def protected_ui_marker(self) -> Locator:
         """Protected clinical SPA UI elements only rendered for authenticated users."""
         css_shell = self.page.locator(
-            "input[placeholder*='Search by name or ID'], "
+            "input[placeholder*='Search by name or ID' i], "
             "a[href='/patients'], "
             "a[href='/masters'], "
             "a[title='Master Management'], "

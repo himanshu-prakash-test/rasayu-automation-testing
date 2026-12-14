@@ -76,11 +76,19 @@ class BaselinePage(BasePage):
     def is_patient_view_only(self) -> bool:
         """
         Detects whether the loaded patient workspace is View Only (deceased / read-only).
-        Checks for .baseline-view-only-badge, 'View Only' text, or absence of active Save buttons.
+        Waits for either the View Only badge or Save controls to finish mounting before deciding.
         """
-        if self.page.locator(".baseline-view-only-badge").first.is_visible():
-            return True
-        if self.page.locator("text='View Only'").first.is_visible():
+        view_badge = self.page.locator(".baseline-view-only-badge").first
+        view_text = self.page.get_by_text("View Only", exact=False).first
+        try:
+            view_badge.or_(self.save_button).or_(self.save_and_next_button).first.wait_for(
+                state="visible",
+                timeout=8000,
+            )
+        except Exception:
+            pass
+
+        if view_badge.is_visible() or view_text.is_visible():
             return True
         if not self.save_button.is_visible() and not self.save_and_next_button.is_visible():
             return True
@@ -156,12 +164,25 @@ class BaselinePage(BasePage):
         and has active Save baseline buttons.
         """
         self.logger.info("Scanning Patient List for an active editable patient (ViewOnly=False)...")
-        rows = self.page.locator(".ant-table-tbody tr.ant-table-row")
-        row_count = rows.count()
+        self._ensure_on_patients_list()
+        clear_icon = self.page.locator(".ant-input-clear-icon").first
+        if clear_icon.is_visible():
+            clear_icon.click()
+            self.wait_for_spinners_to_settle(10000)
 
-        for idx in range(row_count):
+        rows = self.page.locator(".ant-table-tbody tr.ant-table-row")
+        try:
+            rows.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            pass
+        initial_count = rows.count()
+
+        for idx in range(initial_count):
             self._ensure_on_patients_list()
-            row = self.page.locator(".ant-table-tbody tr.ant-table-row").nth(idx)
+            current_rows = self.page.locator(".ant-table-tbody tr.ant-table-row")
+            if idx >= current_rows.count():
+                break
+            row = current_rows.nth(idx)
 
             raw_id = row.locator("td").first.inner_text().strip()
             clean_id = re.sub(r"^[A-Z]-", "", raw_id.split()[0]) if raw_id else ""

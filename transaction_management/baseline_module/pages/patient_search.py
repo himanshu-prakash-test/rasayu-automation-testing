@@ -58,8 +58,19 @@ class PatientSearchSection(BasePage):
         expect(row).to_be_visible(timeout=10000)
         self.safe_click(row, f"Patient Record ({patient_identifier})")
 
-        # Wait for patient clinical workspace to load and skeleton placeholders to detach
+        # Wait for URL transition to /patients/<clinic>/<id> and workspace tabs/controls to mount
         self.logger.info(f"Waiting for patient workspace ({patient_identifier}) to fully render...")
+        try:
+            expect(self.page).to_have_url(re.compile(r".*/patients/[^/]+/.+"), timeout=15000)
+        except Exception:
+            pass
+        try:
+            self.page.locator(
+                "button:has-text('Baseline'), .ant-tabs-tab:has-text('Baseline'), "
+                "button:has-text('Save baseline'), button:has-text('Save'), .baseline-view-only-badge"
+            ).first.wait_for(state="visible", timeout=15000)
+        except Exception:
+            pass
         self.wait_for_spinners_to_settle(15000)
 
     def verify_demographics(
