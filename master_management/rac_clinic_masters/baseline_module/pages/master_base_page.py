@@ -38,24 +38,27 @@ class MasterBasePage(BasePage):
             else:
                 self.page.goto(masters_url, wait_until="domcontentloaded")
 
-        self.page.wait_for_timeout(1000)
-        try:
-            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=15000)
-        except Exception:
-            pass
+        self.page.locator("button.mm-category-heading, button.master-clinic-picker-btn").first.wait_for(
+            state="visible",
+            timeout=15000,
+        )
+        self.wait_for_spinners_to_settle(15000)
 
         # Ensure RAC clinic is active
         rac_btn = self.page.locator("button.master-clinic-picker-btn:has-text('RAC'), .mm-sidebar-clinics button:has-text('RAC')").first
         if rac_btn.is_visible() and "active" not in (rac_btn.get_attribute("class") or ""):
             logger.info("Activating RAC clinic picker button...")
             rac_btn.click()
-            self.page.wait_for_timeout(500)
+            self.wait_for_spinners_to_settle(10000)
 
         # Clear any leftover search filter in sidebar masters search
         clear_search_btn = self.page.locator("button[aria-label='Clear search'], button:has-text('Clear search')").first
         if clear_search_btn.is_visible():
             clear_search_btn.click()
-            self.page.wait_for_timeout(300)
+            try:
+                expect(clear_search_btn).to_be_hidden(timeout=3000)
+            except Exception:
+                pass
 
         # Expand groups
         self.expand_all_category_groups()
@@ -67,7 +70,10 @@ class MasterBasePage(BasePage):
             for h in headings:
                 if h.is_visible() and h.get_attribute("aria-expanded") == "false":
                     h.click()
-                    self.page.wait_for_timeout(200)
+                    try:
+                        expect(h).to_have_attribute("aria-expanded", "true", timeout=3000)
+                    except Exception:
+                        pass
         except Exception as e:
             logger.debug(f"Error expanding category groups: {e}")
 
@@ -82,12 +88,7 @@ class MasterBasePage(BasePage):
         ).first
         expect(cat_btn).to_be_visible(timeout=10000)
         cat_btn.click()
-        self.page.wait_for_timeout(800)
-
-        try:
-            self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=10000)
-        except Exception:
-            pass
+        self.wait_for_spinners_to_settle(10000)
 
     def click_add_record(self) -> None:
         """Clicks the 'Add Record' button to trigger the creation modal."""
@@ -96,7 +97,6 @@ class MasterBasePage(BasePage):
         expect(add_btn).to_be_visible(timeout=10000)
         add_btn.click()
         expect(self.page.locator(".ant-modal").first).to_be_visible(timeout=8000)
-        self.page.wait_for_timeout(500)
 
     def fill_master_form(
         self,
@@ -166,27 +166,37 @@ class MasterBasePage(BasePage):
             for sel in select_locators:
                 logger.info(f"Selecting parent dropdown option: '{parent}'...")
                 sel.click()
-                self.page.wait_for_timeout(500)
+                dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+                try:
+                    dropdown.wait_for(state="visible", timeout=5000)
+                except Exception:
+                    pass
                 if "(leave unselected)" in parent.lower():
                     # Close dropdown without selecting
                     self.page.keyboard.press("Escape")
-                    self.page.wait_for_timeout(300)
+                    try:
+                        expect(dropdown).to_be_hidden(timeout=2000)
+                    except Exception:
+                        pass
                     continue
 
                 clean_parent = re.sub(r"\(Parent:\s*([^)]+)\)", r"\1", parent).strip()
                 if "active option" in clean_parent.lower() or "dropdown" in clean_parent.lower():
-                    first_opt = self.page.locator(".ant-select-item-option-content").first
+                    first_opt = dropdown.locator(".ant-select-item-option-content").first
                     if first_opt.is_visible():
                         first_opt.click()
                 else:
-                    opt = self.page.locator(f".ant-select-item-option-content:has-text('{clean_parent}')").first
+                    opt = dropdown.locator(f".ant-select-item-option-content:has-text('{clean_parent}')").first
                     if opt.is_visible():
                         opt.click()
                     else:
-                        first_opt = self.page.locator(".ant-select-item-option-content").first
+                        first_opt = dropdown.locator(".ant-select-item-option-content").first
                         if first_opt.is_visible():
                             first_opt.click()
-                self.page.wait_for_timeout(300)
+                try:
+                    expect(dropdown).to_be_hidden(timeout=2000)
+                except Exception:
+                    pass
 
         # 3. Handle description / remarks
         if description and "(leave blank)" not in str(description).lower():
@@ -274,7 +284,10 @@ class MasterBasePage(BasePage):
             close_btn = modal.locator("button.ant-modal-close, button:has-text('Cancel')").first
             if close_btn.is_visible():
                 close_btn.click()
-                self.page.wait_for_timeout(500)
+                try:
+                    expect(modal).not_to_be_visible(timeout=5000)
+                except Exception:
+                    pass
 
         return True
 
@@ -321,7 +334,6 @@ class MasterBasePage(BasePage):
                     close_btn.click()
                 else:
                     self.page.keyboard.press("Escape")
-            self.page.wait_for_timeout(500)
         expect(modal).not_to_be_visible(timeout=5000)
 
     def verify_modal_is_clean(self) -> bool:

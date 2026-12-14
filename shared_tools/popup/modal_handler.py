@@ -40,8 +40,12 @@ class ModalDialogHandler:
             return False
 
     def close_modal(self, close_btn_selector: str = ".modal .close, button:has-text('Close'), .grp-modal-close") -> None:
-        """Closes an active HTML modal dialog."""
+        """Closes an active HTML modal dialog and waits for dismissal."""
         self.logger.info("Closing modal dialog")
         btn = self.page.locator(close_btn_selector).first
+        expect(btn).to_be_visible(timeout=5000)
         btn.click()
-        self.page.wait_for_timeout(300)
+        try:
+            expect(self.page.locator(".modal.show, .grp-modal, div[role='dialog']").first).to_be_hidden(timeout=5000)
+        except Exception:
+            pass

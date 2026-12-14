@@ -74,20 +74,31 @@ class BasePage:
         except Exception:
             first_el.select_option(value=label_or_value)
 
+    def wait_for_spinners_to_settle(self, timeout_ms: int = 15000) -> None:
+        """Waits for Ant Design skeletons and loading spinners to detach cleanly."""
+        try:
+            self.page.wait_for_selector(
+                ".ant-skeleton, .ant-spin-spinning, .spinner-border, .loading-indicator",
+                state="detached",
+                timeout=timeout_ms,
+            )
+        except Exception:
+            pass
+
     def select_grappelli_autocomplete(self, input_locator: Union[Locator, str], search_text: str) -> None:
-        """Handles Django Grappelli UI autocomplete dropdowns."""
+        """Handles Django Grappelli UI autocomplete dropdowns using explicit visibility waits."""
         target = self.page.locator(input_locator) if isinstance(input_locator, str) else input_locator
         self.logger.info(f"Selecting '{search_text}' in Grappelli autocomplete")
 
         first_el = target.first
         first_el.click()
         first_el.fill(search_text)
-        self.page.wait_for_timeout(500)
 
         option = self.page.locator(f"ul.ui-autocomplete li a:has-text('{search_text}')").first
-        if option.is_visible():
+        try:
+            option.wait_for(state="visible", timeout=2500)
             option.click()
-        else:
+        except Exception:
             first_el.press("Enter")
 
     def is_visible(self, locator: Union[Locator, str], timeout_ms: int = 5000) -> bool:

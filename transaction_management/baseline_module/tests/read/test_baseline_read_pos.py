@@ -37,11 +37,11 @@ class TestBaselineReadPos:
 
         baseline_page.open_baseline_workspace(pid)
         baseline_page.switch_subtab("Disease at Baseline")
-        baseline_page.page.reload()
-        baseline_page.page.wait_for_timeout(2000)
+        baseline_page.page.reload(wait_until="domcontentloaded")
+        baseline_page.wait_for_spinners_to_settle(15000)
 
         # Verify page elements rendered
-        expect(baseline_page.save_button).to_be_visible()
+        expect(baseline_page.save_button).to_be_visible(timeout=15000)
 
     def test_tc_base_read_pos_02_accordion_badge_count_accuracy(self, baseline_page: BaselinePage):
         """TC-BASE-READ-POS-02: Accordion badge count accuracy."""

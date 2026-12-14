@@ -113,7 +113,7 @@ class BaselinePage(BasePage):
                 self.patient_search.open_patient_record(patient_id)
                 if self.baseline_tab.is_visible():
                     self.safe_click(self.baseline_tab, "Baseline Clinical Tab")
-                    self.page.wait_for_timeout(250)
+                    self.wait_for_spinners_to_settle(10000)
 
                 if not self.is_patient_view_only():
                     self.logger.info(f"Target patient '{patient_id}' is verified EDITABLE (CanSave=True, ViewOnly=False).")
@@ -138,7 +138,7 @@ class BaselinePage(BasePage):
             patients_nav = self.page.locator("a[title='Back to patient list'], a[title='Patients'], a[href='/patients']").first
             if patients_nav.is_visible():
                 patients_nav.click()
-                self.page.wait_for_timeout(300)
+                self.wait_for_ready()
             else:
                 self.page.goto(patients_url, wait_until="domcontentloaded")
         elif "/patients" not in self.page.url:
@@ -171,16 +171,11 @@ class BaselinePage(BasePage):
 
             self.logger.info(f"Checking candidate patient row [{idx}]: ID='{clean_id}'...")
             row.click()
-            self.page.wait_for_timeout(800)
-
-            try:
-                self.page.wait_for_selector(".ant-skeleton, .ant-spin-spinning", state="detached", timeout=8000)
-            except Exception:
-                pass
+            self.wait_for_spinners_to_settle(8000)
 
             if self.baseline_tab.is_visible():
                 self.safe_click(self.baseline_tab, "Baseline Clinical Tab")
-                self.page.wait_for_timeout(250)
+                self.wait_for_spinners_to_settle(5000)
 
             if not self.is_patient_view_only():
                 self.logger.info(f"SUCCESS: Dynamically selected active editable patient '{clean_id}' at row {idx}!")
@@ -194,10 +189,7 @@ class BaselinePage(BasePage):
     def switch_subtab(self, tab_name: str) -> None:
         """Switches to the requested clinical sub-tab."""
         self.logger.info(f"Switching to sub-tab: '{tab_name}'")
-        try:
-            self.page.wait_for_selector(".ant-skeleton", state="detached", timeout=5000)
-        except Exception:
-            pass
+        self.wait_for_spinners_to_settle(5000)
 
         variations = [tab_name]
         if "&" in tab_name:
@@ -209,7 +201,7 @@ class BaselinePage(BasePage):
             tab = self.page.locator(f".ant-tabs-tab:has-text('{v}'), button:has-text('{v}')").first
             if tab.is_visible():
                 tab.click()
-                self.page.wait_for_timeout(250)
+                self.wait_for_spinners_to_settle(3000)
                 return
 
     def save_baseline(self) -> None:
@@ -237,14 +229,17 @@ class BaselinePage(BasePage):
         self.page.wait_for_timeout(400)
 
     def close_history(self) -> None:
-        """Closes History modal."""
+        """Closes History modal and waits for dismissal."""
         close_btn = self.page.locator(".ant-modal-close, button:has-text('Close')").first
+        modal = self.page.locator(".ant-modal").first
         if close_btn.is_visible():
             close_btn.click()
-            self.page.wait_for_timeout(250)
-        if close_btn.is_visible():
-            close_btn.click()
-            self.page.wait_for_timeout(500)
+            try:
+                expect(modal).not_to_be_visible(timeout=5000)
+            except Exception:
+                if close_btn.is_visible():
+                    close_btn.click()
+                    expect(modal).not_to_be_visible(timeout=5000)
 
     def add_repeatable_row(self, section_name: Optional[str] = None) -> None:
         """Clicks '+ Add' button in section."""
