@@ -17,8 +17,7 @@ master_management/dwc_clinic_masters/allother_remaining_module/
 ├── dwc_all_data.py                  # Excel dynamic data adapter (CRUDmaster_dwc_all)
 ├── pages/
 │   ├── __init__.py
-│   ├── dwc_master_base_page.py      # DWC Base POM
-│   ├── dwc_all_master_page.py       # CREATE POM
+│   ├── dwc_all_master_page.py       # CREATE POM (inherits shared DwcMasterBasePage from baseline_module)
 │   ├── dwc_all_read_page.py         # READ POM
 │   ├── dwc_all_update_page.py       # UPDATE POM
 │   └── dwc_all_delete_page.py       # DELETE POM
