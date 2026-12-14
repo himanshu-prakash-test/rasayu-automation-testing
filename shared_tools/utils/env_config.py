@@ -70,7 +70,7 @@ def sanitize_url_for_log(url: str) -> str:
 
 
 def redact_sensitive_text(text: str) -> str:
-    """Scrubs configured passwords, bearer tokens, and sensitive query parameters from diagnostic strings."""
+    """Scrubs configured passwords, bearer tokens, cookies, and sensitive query parameters from diagnostic strings."""
     if not text:
         return text
     cleaned = re.sub(
@@ -79,7 +79,14 @@ def redact_sensitive_text(text: str) -> str:
         text,
         flags=re.I,
     )
+    cleaned = re.sub(
+        r"""(['"]?(?:sso_code|access_token|refresh_token|accessToken|token|password|secret)['"]?\s*[:=]\s*['"]?)(?!\*{0,3}REDACTED)[^'"\s,}]+""",
+        r"\1REDACTED",
+        cleaned,
+        flags=re.I,
+    )
     cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", r"\1REDACTED", cleaned, flags=re.I)
+    cleaned = re.sub(r"((?:csrftoken|sessionid)=)[^;\s'\"]+", r"\1REDACTED", cleaned, flags=re.I)
     admin_pwd = os.getenv("ADMIN_PASSWORD", "")
     if admin_pwd and len(admin_pwd) >= 3:
         cleaned = cleaned.replace(admin_pwd, "***REDACTED***")

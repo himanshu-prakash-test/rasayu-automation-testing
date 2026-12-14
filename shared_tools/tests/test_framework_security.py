@@ -19,6 +19,7 @@ from shared_tools.base.base_page import BasePage
 from shared_tools.data_loader.excel_reader import DATA_EXCEL_PATH, CASES_EXCEL_PATH, get_all_sheet_names
 from shared_tools.reporter.hooks import PytestReporterPlugin
 from shared_tools.utils import env_config
+from shared_tools.utils.logger import get_logger
 
 
 def test_env_config_secure_defaults(monkeypatch):
@@ -43,11 +44,25 @@ def test_secret_redaction_for_sso_url_and_password(monkeypatch):
     assert "sso_code=REDACTED" in sanitized
     assert "next=%2Fpatients" in sanitized
 
-    leaked = "Error with Bearer eyJhbGciOi.payload.sig and password SuperSecret99! on ?sso_code=xyz"
+    leaked = "Error with Bearer eyJhbGciOi.payload.sig and password SuperSecret99! on ?sso_code=xyz sessionid=sess99"
     cleaned = env_config.redact_sensitive_text(leaked)
     assert "SuperSecret99!" not in cleaned
     assert "eyJhbGciOi" not in cleaned
+    assert "xyz" not in cleaned
+    assert "sess99" not in cleaned
     assert "sso_code=REDACTED" in cleaned
+
+    # Logger filter scrubs sensitive strings automatically
+    test_logger = get_logger("SecretFilterCheck")
+    captured = []
+    stream_handler = test_logger.logger.handlers[0]
+    orig_emit = stream_handler.emit
+    monkeypatch.setattr(stream_handler, "emit", lambda rec: captured.append(rec.getMessage()))
+    try:
+        test_logger.info("Token Bearer tok123 and password SuperSecret99! with ?sso_code=abc")
+    finally:
+        monkeypatch.setattr(stream_handler, "emit", orig_emit)
+    assert captured and "SuperSecret99!" not in captured[0] and "tok123" not in captured[0] and "abc" not in captured[0]
 
 
 def test_chromium_launch_args_hardened_across_platforms(monkeypatch):
@@ -189,12 +204,55 @@ def test_reporter_plugin_redacts_sensitive_parameters(monkeypatch):
     item.iter_markers.return_value = []
     item.obj = SimpleNamespace(__doc__="Sample")
     item.callspec = SimpleNamespace(params={"payload": {"Username": "ADMIN", "Password": "SecretPass123"}})
-    report = SimpleNamespace(nodeid="sample::test", failed=False, longrepr=None, sections=[("stderr", "pw=SecretPass123")], duration=0.1)
 
-    plugin.record_test(item, report, status="PASS")
+    # Simulate Attempt 1 failing (rerun) followed by Attempt 2 passing
+    rerun_report = SimpleNamespace(
+        nodeid="sample.py::test_sample",
+        when="call",
+        rerun=0,
+        failed=False,
+        passed=False,
+        skipped=False,
+        outcome="rerun",
+        longrepr="AssertionError: transient on https://app.test/login?sso_code=secretcode",
+        sections=[("stderr", "pw=SecretPass123")],
+        duration=0.4,
+    )
+    plugin.record_test(item, rerun_report, status="RERUN", attempt=1)
+
+    pass_report = SimpleNamespace(
+        nodeid="sample.py::test_sample",
+        when="call",
+        rerun=1,
+        failed=False,
+        passed=True,
+        skipped=False,
+        outcome="passed",
+        longrepr=None,
+        sections=[("stderr", "pw=SecretPass123")],
+        duration=0.2,
+    )
+    plugin.record_test(item, pass_report, status="PASS", attempt=2)
+
+    assert len(plugin.reporter.results) == 1
     rec = plugin.reporter.results[-1]
+    assert rec.status == "PASS"
+    assert rec.attempt == 2
+    assert len(rec.retry_history) == 2
+    assert rec.retry_history[0]["status"] == "RERUN"
+    assert rec.retry_history[1]["status"] == "PASS"
+    assert "FLAKY PASS" in rec.remarks
     assert rec.parameters["Password"] == "***REDACTED***"
     assert "SecretPass123" not in rec.stdout
+    assert "secretcode" not in rec.stdout
+    assert "secretcode" not in rec.remarks
+
+    telemetry = plugin.build_flakeguard_telemetry()
+    assert telemetry["total_tests"] == 1
+    assert telemetry["flaky_tests"] == 1
+    assert telemetry["tests"][0]["total_attempts"] == 2
+    assert telemetry["tests"][0]["attempts"][0]["status"] == "RERUN"
+    assert "secretcode" not in telemetry["tests"][0]["attempts"][0]["stacktrace"]
 
 
 def test_excel_workbooks_discoverable():

@@ -30,6 +30,8 @@ class TestCaseResult:
     stdout: str = ""
     stderr: str = ""
     timestamp: str = field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    attempt: int = 1
+    retry_history: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def formatted_duration(self) -> str:
