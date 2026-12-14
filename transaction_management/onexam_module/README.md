@@ -33,7 +33,7 @@ Automated End-to-End Playwright test suite for the **On Examination (OnExam)** t
 ## 📂 Directory Structure
 
 ```
-transaction_management/OnExam_module/
+transaction_management/onexam_module/
 ├── onexam_data.py               # Dynamic Excel data adapter for 'CRUDtransaction-OnExam'
 ├── pages/
 │   ├── __init__.py
@@ -75,26 +75,26 @@ transaction_management/OnExam_module/
 
 ### 1. Run Complete OnExam Test Suite (Positive first, then Negative)
 ```powershell
-pytest -m "onexam and positive" transaction_management/OnExam_module/tests
-pytest -m "onexam and negative" transaction_management/OnExam_module/tests
+pytest -m "onexam and positive" transaction_management/onexam_module/tests
+pytest -m "onexam and negative" transaction_management/onexam_module/tests
 ```
 
 ### 2. Run Specific CRUD Operations
 ```powershell
 # Create operations
-pytest transaction_management/OnExam_module/tests/create
+pytest transaction_management/onexam_module/tests/create
 
 # Read operations
-pytest transaction_management/OnExam_module/tests/read
+pytest transaction_management/onexam_module/tests/read
 
 # Update operations
-pytest transaction_management/OnExam_module/tests/update
+pytest transaction_management/onexam_module/tests/update
 
 # Delete operations
-pytest transaction_management/OnExam_module/tests/delete
+pytest transaction_management/onexam_module/tests/delete
 ```
 
 ### 3. Verify Test Collection (Zero Hardcoded Failures)
 ```powershell
-pytest transaction_management/OnExam_module --collect-only -q
+pytest transaction_management/onexam_module --collect-only -q --strict-markers -o addopts=""
 ```
