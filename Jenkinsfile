@@ -8,6 +8,7 @@ pipeline {
                 'all',
                 'master_management/rac_clinic_masters/icu_module/tests',
                 'master_management/rac_clinic_masters/biochemical_and_imaging_module/tests',
+                'master_management/rac_clinic_masters/procedure_cert_module/tests',
                 'master_management/rac_clinic_masters/baseline_module/tests',
                 'master_management/rac_clinic_masters/visit_module/tests',
                 'master_management/rac_clinic_masters/onexam_module/tests',
@@ -26,7 +27,7 @@ pipeline {
         string(
             name: 'PYTEST_MARKER',
             defaultValue: '',
-            description: 'Optional pytest marker filter (e.g. bio_img, icu, rac, dwc, baseline, visit, onexam, positive, negative)'
+            description: 'Optional pytest marker filter (e.g. proc_cert_diet, bio_img, icu, rac, dwc, baseline, visit, onexam, positive, negative)'
         )
         booleanParam(
             name: 'RUN_LIVE_E2E',

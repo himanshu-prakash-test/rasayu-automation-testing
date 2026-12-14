@@ -40,6 +40,8 @@ def _extract_module_name(nodeid: str) -> str:
         clinic = "RAC" if "rac_clinic" in n else "DWC" if "dwc_clinic" in n else "Clinic"
         if "biochemical" in n or "bio_img" in n:
             return f"Master Management - {clinic} Biochemical & Imaging"
+        if "procedure_cert" in n or "proc_cert_diet" in n:
+            return f"Master Management - {clinic} Procedure, Certificates & Diet"
         if "allother_remaining_module" in n:
             return f"Master Management - {clinic} All Other Remaining"
         if "icu_module" in n or "icu" in n:
