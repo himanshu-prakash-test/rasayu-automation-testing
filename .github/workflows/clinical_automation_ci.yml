@@ -24,12 +24,13 @@ on:
           - 'master_management/rac_clinic_masters/onexam_module/tests'
           - 'master_management/rac_clinic_masters/icu_module/tests'
           - 'master_management/rac_clinic_masters/biochemical_and_imaging_module/tests'
+          - 'master_management/rac_clinic_masters/procedure_cert_module/tests'
           - 'master_management/dwc_clinic_masters/baseline_module/tests'
           - 'master_management/dwc_clinic_masters/visit_module/tests'
           - 'master_management/dwc_clinic_masters/onexam_module/tests'
           - 'master_management/dwc_clinic_masters/allother_remaining_module/tests'
       marker:
-        description: 'Optional pytest marker expression (e.g. bio_img, icu, baseline, onexam, visit, rac, dwc, positive, negative)'
+        description: 'Optional pytest marker expression (e.g. proc_cert_diet, bio_img, icu, baseline, onexam, visit, rac, dwc, positive, negative)'
         required: false
         default: ''
         type: string
@@ -90,7 +91,7 @@ jobs:
         run: |
           python -m compileall -q shared_tools master_management transaction_management conftest.py
 
-      - name: Verify Excel Datasets & Pytest Test Collection (456 Tests)
+      - name: Verify Excel Datasets & Pytest Test Collection (496 Tests)
         if: github.event_name != 'workflow_dispatch'
         run: |
           python -m pytest --collect-only -q
